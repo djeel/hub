@@ -46,16 +46,16 @@ public final class GameMenu implements NodeLike {
         this.store = store;
     }
 
-    @Override
     public Node getNode(final Scope scope) {
         final var player = MinestomCanvas.playerOf(scope.viewer());
+        final var lang = this.store.load(player.getUuid()).language();
         final var buttons = Row.builder().gap(4);
         final List<HubConfig.GameEntry> games = this.config.games();
         for (final HubConfig.GameEntry game : games) {
             final GameConnector join = this.connectors.get(game.id());
             buttons.add(Button.builder()
                 .label(game.label())
-                .tooltip(game.description())
+                .tooltip(game.description(lang))
                 .minWidth(90)
                 .onClick(join == null ? () -> {
                 } : () -> join.accept(player))
@@ -66,12 +66,12 @@ public final class GameMenu implements NodeLike {
             .add(Column.builder()
                 .gap(6)
                 .align(Align.STRETCH)
-                .add(Text.of("Choisis ton jeu :"))
+                .add(Text.of(eu.gangui.hub.text.Messages.raw(lang, "menu.choose")))
                 .add(buttons.build())
                 .add(SettingRow.builder()
-                    .label("Reglages")
-                    .description("Langue, annonces, file auto, particules")
-                    .control(Button.of("Ouvrir",
+                    .label(eu.gangui.hub.text.Messages.raw(lang, "menu.settings"))
+                    .description(eu.gangui.hub.text.Messages.raw(lang, "menu.settings.desc"))
+                    .control(Button.of(eu.gangui.hub.text.Messages.raw(lang, "menu.open"),
                         () -> new Canvas(new SettingsMenu(this, this.store)).open(scope.viewer())))
                     .build())
                 .build())

@@ -61,6 +61,7 @@ public final class HubBootstrap {
 			Map.of("rush", player -> transfer(player, "rush"),
 				"hg", player -> transfer(player, "hg")),
 			dataDir());
+		HubWelcome.init(dataDir());
 		events.addListener(AsyncPlayerConfigurationEvent.class, event -> {
 			event.setSpawningInstance(HUB);
 			event.getPlayer().setRespawnPoint(SPAWN);

@@ -51,18 +51,28 @@ public final class HubModule {
                 MinestomCanvas.open(new Canvas(new SettingsMenu(menu, store)), player);
             }
         });
-        commands.register(menuCommand, settingsCommand);
+        final var helpCommand = new Command("help");
+        helpCommand.setDefaultExecutor((sender, context) -> {
+            if (sender instanceof Player player) {
+                final var lang = new SettingsStore(dataDir.resolve("settings"))
+                    .load(player.getUuid()).language();
+                player.sendMessage(net.kyori.adventure.text.Component.text(
+                    eu.gangui.hub.text.Messages.raw(lang, "help.commands"),
+                    net.kyori.adventure.text.format.TextColor.color(0xA6AEC2)));
+            }
+        });
+        commands.register(menuCommand, settingsCommand, helpCommand);
         return menu;
     }
 
-    /** Ready-made hub config: Rush + Hunger Games, French labels. */
+    /** Ready-made hub config: Rush + Hunger Games, labels + description keys. */
     public static HubConfig ganguiConfig() {
         return new HubConfig(
             Component.text("Gangui"),
             List.of(
                 new HubConfig.GameEntry("rush", Component.text("Rush"),
-                    Component.text("Detruis le lit adverse !")),
+                    "menu.game.rush.desc"),
                 new HubConfig.GameEntry("hg", Component.text("Hunger Games"),
-                    Component.text("Survis dans l'arene !"))));
+                    "menu.game.hg.desc")));
     }
 }

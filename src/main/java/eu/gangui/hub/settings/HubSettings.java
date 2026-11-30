@@ -10,7 +10,17 @@ import org.jspecify.annotations.NullMarked;
 public record HubSettings(Language language, boolean announcements, boolean autoQueue, Density density) {
 
     public enum Language {
-        FR, EN
+        FR("fr"), EN("en");
+
+        private final String code;
+
+        Language(String code) {
+            this.code = code;
+        }
+
+        public String code() {
+            return code;
+        }
     }
 
     public enum Density {

@@ -16,6 +16,10 @@ public record HubConfig(Component menuTitle, List<GameEntry> games) {
         games = List.copyOf(games);
     }
 
-    public record GameEntry(String id, Component label, Component description) {
+    public record GameEntry(String id, Component label, String descKey) {
+
+        public Component description(final eu.gangui.hub.settings.HubSettings.Language lang) {
+            return eu.gangui.hub.text.Messages.get(lang, descKey);
+        }
     }
 }

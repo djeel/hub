@@ -1,0 +1,53 @@
+package eu.gangui.hub.text;
+
+import eu.gangui.hub.settings.HubSettings;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Properties;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Both bundles carry the same keys, and every template parses. */
+final class MessagesTest {
+
+	private static final String[] KEYS = {"rank.admin", "rank.mod", "rank.vip", "rank.player",
+		"board.rank", "board.rank.none", "board.name", "board.online",
+		"welcome.body", "welcome.discord", "hub.join", "hub.quit",
+		"menu.choose", "menu.settings", "menu.settings.desc", "menu.open",
+		"menu.game.rush.desc", "menu.game.hg.desc",
+		"settings.title", "settings.language", "settings.language.desc",
+		"settings.announcements", "settings.announcements.desc",
+		"settings.autoqueue", "settings.autoqueue.desc",
+		"settings.particles", "settings.particles.desc",
+		"settings.saved", "settings.back", "help.commands"};
+
+	@Test
+	void frenchAndEnglishCarryTheSameKeys() throws Exception {
+		Properties fr = new Properties();
+		Properties en = new Properties();
+		try (var in = Messages.class.getResourceAsStream("/lang/fr.properties")) {
+			fr.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+		}
+		try (var in = Messages.class.getResourceAsStream("/lang/en.properties")) {
+			en.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+		}
+		for (String key : KEYS) {
+			assertTrue(fr.containsKey(key), "fr lacks " + key);
+			assertTrue(en.containsKey(key), "en lacks " + key);
+		}
+	}
+
+	@Test
+	void templatesParseAndFill() {
+		assertTrue(PlainTextComponentSerializer.plainText()
+			.serialize(Messages.get(HubSettings.Language.FR, "welcome.body")).contains("/menu"));
+		assertTrue(PlainTextComponentSerializer.plainText()
+			.serialize(Messages.get(HubSettings.Language.EN, "welcome.body")).contains("/menu"));
+		assertEquals("ᴀᴅᴍɪɴ",
+			Messages.raw(HubSettings.Language.FR, "rank.admin"));
+	}
+}
