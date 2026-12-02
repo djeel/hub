@@ -35,7 +35,7 @@ import org.jspecify.annotations.NullMarked;
 public final class HubBootstrap {
 
 	static InstanceContainer HUB;
-	static Pos SPAWN = new Pos(26.5, 70.0, 19.5);
+	static Pos SPAWN = new Pos(-29.5, 26.0, 14.5);
 	static GameMenu MENU;
 
 	private HubBootstrap() {
@@ -59,7 +59,8 @@ public final class HubBootstrap {
 		MENU = HubModule.install(MinecraftServer.getCommandManager(), events,
 			HubModule.ganguiConfig(),
 			Map.of("rush", player -> transfer(player, "rush"),
-				"hg", player -> transfer(player, "hg")),
+				"hg", player -> transfer(player, "hg"),
+				"combats", player -> transfer(player, "combats")),
 			dataDir());
 		HubWelcome.init(dataDir());
 		events.addListener(AsyncPlayerConfigurationEvent.class, event -> {

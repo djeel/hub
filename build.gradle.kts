@@ -45,6 +45,12 @@ tasks.withType<JavaCompile>().configureEach {
 tasks.test {
 	useJUnitPlatform()
 	systemProperty("minestom.inside-test", "true")
+	// Map env tests need the real Anvil hub. Respect an explicit HUB_WORLD,
+	// else fall back to the repo's own shipped map.
+	if (System.getenv("HUB_WORLD").isNullOrBlank()) {
+		val shipped = file("worlds/hub")
+		if (shipped.isDirectory) environment("HUB_WORLD", shipped.absolutePath)
+	}
 }
 
 tasks.register<Jar>("fatJar") {

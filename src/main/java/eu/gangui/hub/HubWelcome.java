@@ -83,13 +83,12 @@ public final class HubWelcome {
 			refreshBoards();
 			Rank leftRank = rankOf(left);
 			String leftName = left.getUsername();
-			broadcastLang(viewerLang -> ChatFormat.displayName(leftRank, viewerLang, leftName)
-				.append(Messages.get(viewerLang, "hub.quit")));
+			broadcastLang(viewerLang -> Messages.get(viewerLang, "hub.quit",
+				ChatFormat.displayName(leftRank, viewerLang, leftName)));
 		});
 	}
 
 	/** Full welcome sequence for a player arriving in the hub. */
-	// setCustomName has no replacement in this Minestom pin (overhead nametag).
 	@SuppressWarnings("deprecation")
 	public static void greet(final Player player) {
 		String name = player.getUsername();
@@ -103,6 +102,7 @@ public final class HubWelcome {
 		player.setDisplayName(display);
 		player.setCustomName(display);
 		player.setCustomNameVisible(true);
+		player.setEnableRespawnScreen(false);
 		if (rank.canModerate()) {
 			player.setAllowFlying(true);
 		}
@@ -133,8 +133,8 @@ public final class HubWelcome {
 		BOARDS.put(player.getUuid(), board);
 		BLANGS.put(player.getUuid(), lang);
 		board.addViewer(player);
-		broadcastLang(viewerLang -> ChatFormat.displayName(rank, viewerLang, name)
-			.append(Messages.get(viewerLang, "hub.join")));
+		broadcastLang(viewerLang -> Messages.get(viewerLang, "hub.join",
+			ChatFormat.displayName(rank, viewerLang, name)));
 	}
 
 	/** Grade line for the board: slate label, off-white grade, same as pseudo. */
