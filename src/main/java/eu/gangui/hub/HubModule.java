@@ -65,7 +65,7 @@ public final class HubModule {
         return menu;
     }
 
-    /** Ready-made hub config: Rush + Hunger Games, labels + description keys. */
+    /** Ready-made hub config: Rush, Hunger Games and Combats, labels + description keys. */
     public static HubConfig ganguiConfig() {
         return new HubConfig(
             Component.text("Gangui"),
@@ -73,6 +73,8 @@ public final class HubModule {
                 new HubConfig.GameEntry("rush", Component.text("Rush"),
                     "menu.game.rush.desc"),
                 new HubConfig.GameEntry("hg", Component.text("Hunger Games"),
-                    "menu.game.hg.desc")));
+                    "menu.game.hg.desc"),
+                new HubConfig.GameEntry("combats", Component.text("Combats"),
+                    "menu.game.combats.desc")));
     }
 }

@@ -45,6 +45,17 @@ tasks.withType<JavaCompile>().configureEach {
 tasks.test {
 	useJUnitPlatform()
 	systemProperty("minestom.inside-test", "true")
+	// Map env tests need the real Anvil hub. Respect an explicit HUB_WORLD,
+	// else prefer the repo's own worlds/hub; the sibling checkout
+	// (../hunger-games/worlds/hub) is only an explicit legacy fallback.
+	if (System.getenv("HUB_WORLD").isNullOrBlank()) {
+		val repo = file("worlds/hub")
+		if (repo.isDirectory) environment("HUB_WORLD", repo.absolutePath)
+		else {
+			val legacy = file("../hunger-games/worlds/hub")
+			if (legacy.isDirectory) environment("HUB_WORLD", legacy.absolutePath)
+		}
+	}
 }
 
 tasks.register<Jar>("fatJar") {
