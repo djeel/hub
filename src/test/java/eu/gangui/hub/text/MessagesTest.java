@@ -18,12 +18,16 @@ final class MessagesTest {
 		"board.rank", "board.rank.none", "board.name", "board.online",
 		"welcome.body", "welcome.discord", "hub.join", "hub.quit",
 		"menu.choose", "menu.settings", "menu.settings.desc", "menu.open",
-		"menu.game.rush.desc", "menu.game.hg.desc",
+		"menu.game.rush.desc", "menu.game.hg.desc", "menu.game.combats.desc",
 		"settings.title", "settings.language", "settings.language.desc",
 		"settings.announcements", "settings.announcements.desc",
 		"settings.autoqueue", "settings.autoqueue.desc",
 		"settings.particles", "settings.particles.desc",
-		"settings.saved", "settings.back", "help.commands"};
+		"settings.saved", "settings.back", "help.commands",
+		"cmd.lang.set", "lang.reload.done", "lang.reload.failed",
+		"lang.reload.disabled", "lang.reload.denied", "lang.status",
+		"hotbar.menu.name", "hotbar.menu.lore",
+		"hotbar.settings.name", "hotbar.settings.lore"};
 
 	@Test
 	void frenchAndEnglishCarryTheSameKeys() throws Exception {

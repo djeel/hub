@@ -1,14 +1,20 @@
 package eu.gangui.hub;
 
+import eu.gangui.hub.binding.MinestomCanvas;
+import eu.gangui.hub.menu.GameMenu;
 import eu.gangui.hub.rank.ChatFormat;
 import eu.gangui.hub.rank.Rank;
 import eu.gangui.hub.rank.RankStore;
+import eu.gangui.hub.settings.HubSettings;
+import eu.gangui.hub.settings.SettingsMenu;
+import eu.gangui.hub.settings.SettingsStore;
 import eu.gangui.hub.text.Messages;
 import eu.gangui.hub.ui.Theme;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import me.chubbyduck.canvas.Canvas;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
@@ -20,8 +26,11 @@ import net.kyori.adventure.title.Title;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.GlobalEventHandler;
+import net.minestom.server.event.item.ItemDropEvent;
 import net.minestom.server.event.player.PlayerChatEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
+import net.minestom.server.event.player.PlayerUseItemEvent;
+import net.minestom.server.item.Material;
 import net.minestom.server.scoreboard.Sidebar;
 import net.minestom.server.timer.TaskSchedule;
 import org.jspecify.annotations.NullMarked;
@@ -54,22 +63,65 @@ public final class HubWelcome {
 		settings = new eu.gangui.hub.settings.SettingsStore(dataDir.resolve("settings"));
 	}
 
-	private static eu.gangui.hub.settings.HubSettings.Language langOf(final Player player) {
-		eu.gangui.hub.settings.SettingsStore store = settings;
-		if (store == null) return eu.gangui.hub.settings.HubSettings.Language.FR;
+	static HubSettings.Language langOf(final Player player) {
+		HubSettings.Language fallback = HubSettings.Language.FR;
+		SettingsStore store = settings;
+		if (store == null) return fallback;
 		return store.load(player.getUuid()).language();
 	}
 
-	private static Rank rankOf(final Player player) {
+	static Rank rankOf(final Player player) {
 		RankStore store = ranks;
 		if (store == null) return Rank.PLAYER;
 		return store.rankOf(player.getUuid(), player.getUsername());
 	}
 
+	/**
+	 * First-join language detection: when the player has no saved settings
+	 * yet, the client locale decides (English only on {@code en}, French
+	 * otherwise) and is persisted, so the settings screen already shows it.
+	 */
+	static void detectLanguage(final Player player) {
+		SettingsStore store = settings;
+		if (store == null || store.exists(player.getUuid())) return;
+		HubSettings.Language detected = HubSettings.Language.FR;
+		try {
+			java.util.Locale locale = player.getLocale();
+			if (locale != null && locale.getLanguage().equalsIgnoreCase("en")) {
+				detected = HubSettings.Language.EN;
+			}
+		} catch (RuntimeException ignored) {
+			// No locale yet (tests, early login): French first.
+		}
+		HubSettings current = store.load(player.getUuid());
+		store.save(player.getUuid(), new HubSettings(detected, current.announcements(),
+			current.autoQueue(), current.density()));
+	}
+
+	/** Persists a language switch and repaints board, nametag and hotbar. */
+	@SuppressWarnings("deprecation")
+	static void setLanguage(final Player player, final HubSettings.Language lang) {
+		SettingsStore store = settings;
+		if (store != null) {
+			HubSettings current = store.load(player.getUuid());
+			store.save(player.getUuid(), new HubSettings(lang, current.announcements(),
+				current.autoQueue(), current.density()));
+		}
+		BLANGS.put(player.getUuid(), lang);
+		Rank rank = rankOf(player);
+		Component display = ChatFormat.displayName(rank, lang, player.getUsername());
+		player.setDisplayName(display);
+		player.setCustomName(display);
+		refreshBoards();
+		if (HubBootstrap.HUB != null && player.getInstance() == HubBootstrap.HUB) {
+			HubHotbar.give(player, lang);
+		}
+	}
+
 	private HubWelcome() {
 	}
 
-	/** Registers hub chat format and quit feed. */
+	/** Registers hub chat format, quit feed, hotbar guard and hotbar use. */
 	public static void install(final GlobalEventHandler events) {
 		events.addListener(PlayerChatEvent.class, event -> {
 			Player player = event.getPlayer();
@@ -85,6 +137,27 @@ public final class HubWelcome {
 			String leftName = left.getUsername();
 			broadcastLang(viewerLang -> Messages.get(viewerLang, "hub.quit",
 				ChatFormat.displayName(leftRank, viewerLang, leftName)));
+		});
+		events.addListener(ItemDropEvent.class, event -> {
+			if (HubHotbar.isHotbarItem(event.getItemStack().material())) {
+				event.setCancelled(true);
+			}
+		});
+		events.addListener(PlayerUseItemEvent.class, event -> {
+			Player player = event.getPlayer();
+			if (HubBootstrap.HUB != null && player.getInstance() != HubBootstrap.HUB) return;
+			Material material = event.getItemStack().material();
+			if (material == Material.COMPASS) {
+				if (HubBootstrap.MENU != null) {
+					MinestomCanvas.open(new Canvas(HubBootstrap.MENU), player);
+				}
+			} else if (material == Material.COMPARATOR) {
+				SettingsStore store = settings;
+				if (store != null && HubBootstrap.MENU != null) {
+					MinestomCanvas.open(
+						new Canvas(new SettingsMenu(HubBootstrap.MENU, store)), player);
+				}
+			}
 		});
 	}
 
@@ -133,6 +206,7 @@ public final class HubWelcome {
 		BOARDS.put(player.getUuid(), board);
 		BLANGS.put(player.getUuid(), lang);
 		board.addViewer(player);
+		HubHotbar.give(player, lang);
 		broadcastLang(viewerLang -> Messages.get(viewerLang, "hub.join",
 			ChatFormat.displayName(rank, viewerLang, name)));
 	}

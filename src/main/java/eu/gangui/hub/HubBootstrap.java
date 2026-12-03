@@ -17,7 +17,13 @@ import net.minestom.server.network.NetworkBuffer;
 import net.minestom.server.timer.TaskSchedule;
 import eu.gangui.hub.binding.MinestomCanvas;
 import eu.gangui.hub.menu.GameMenu;
+import eu.gangui.hub.settings.HubSettings;
+import eu.gangui.hub.text.LangSync;
+import eu.gangui.hub.text.Messages;
 import me.chubbyduck.canvas.Canvas;
+import net.minestom.server.command.builder.Command;
+import net.minestom.server.command.builder.suggestion.SuggestionCallback;
+import net.minestom.server.command.builder.suggestion.SuggestionEntry;
 import org.jspecify.annotations.NullMarked;
 
 /**
@@ -30,6 +36,13 @@ import org.jspecify.annotations.NullMarked;
  * 127.0.0.1), {@code PORT} (default 25565), {@code HUB_WORLD} (required,
  * world dir with {@code region/}), {@code HUB_SPAWN} (default
  * 26.5,70.0,19.5), {@code DATA_DIR} (default data).
+ * LangSync (hotswap sans restart): pulls {@code hub/fr.properties} and
+ * {@code hub/en.properties} from {@code HUB_LANG_REPO_URL} (default
+ * {@code https://github.com/djeel/gangui-lang}, branch
+ * {@code HUB_LANG_BRANCH}, poll {@code HUB_LANG_INTERVAL_SECONDS}, default
+ * 30 s, never under 15 s), conditional ETag requests (304 = quota intact),
+ * {@code LANG_GITHUB_TOKEN} lifts the quota to 5000 req/h. Empty
+ * {@code HUB_LANG_REPO_URL} disables the sync: embedded bundles only.
  */
 @NullMarked
 public final class HubBootstrap {
@@ -37,6 +50,8 @@ public final class HubBootstrap {
 	static InstanceContainer HUB;
 	static Pos SPAWN = new Pos(-29.5, 26.0, 14.5);
 	static GameMenu MENU;
+	/** Live language sync (GitHub raw + hotswap); disabled until a lang repo is set. */
+	static volatile LangSync LANG_SYNC = LangSync.disabled();
 
 	private HubBootstrap() {
 	}
@@ -63,6 +78,9 @@ public final class HubBootstrap {
 				"combats", player -> transfer(player, "combats")),
 			dataDir());
 		HubWelcome.init(dataDir());
+		LANG_SYNC = new LangSync(langConfig());
+		LANG_SYNC.start();
+		MinecraftServer.getCommandManager().register(new LangCommand());
 		events.addListener(AsyncPlayerConfigurationEvent.class, event -> {
 			event.setSpawningInstance(HUB);
 			event.getPlayer().setRespawnPoint(SPAWN);
@@ -75,6 +93,7 @@ public final class HubBootstrap {
 			Player player = event.getPlayer();
 			player.setGameMode(GameMode.ADVENTURE);
 			player.teleport(SPAWN);
+			HubWelcome.detectLanguage(player);
 			HubWelcome.greet(player);
 			MinecraftServer.getSchedulerManager().buildTask(() -> {
 				Player online = MinecraftServer.getConnectionManager()
@@ -129,5 +148,100 @@ public final class HubBootstrap {
 	static Path dataDir() {
 		String raw = System.getenv("DATA_DIR");
 		return Path.of(raw == null || raw.isBlank() ? "data" : raw);
+	}
+
+	/** LangSync config from env (defaults mirror the gangui-lang repo layout). */
+	static LangSync.Config langConfig() {
+		String repo = System.getenv("HUB_LANG_REPO_URL");
+		if (repo == null) repo = "https://github.com/djeel/gangui-lang";
+		String branch = System.getenv("HUB_LANG_BRANCH");
+		if (branch == null || branch.isBlank()) branch = "main";
+		int interval = LangSync.DEFAULT_INTERVAL_SECONDS;
+		String intervalRaw = System.getenv("HUB_LANG_INTERVAL_SECONDS");
+		if (intervalRaw != null && !intervalRaw.isBlank()) {
+			try {
+				interval = Integer.parseInt(intervalRaw.trim());
+			} catch (NumberFormatException ignored) {
+				// Unparseable value: default 30 s stands.
+			}
+		}
+		return new LangSync.Config(repo, branch, interval);
+	}
+
+	static SuggestionCallback suggest(String... values) {
+		return (sender, context, suggestion) -> {
+			for (String value : values) suggestion.addEntry(new SuggestionEntry(value));
+		};
+	}
+
+	static final class LangCommand extends Command {
+		LangCommand() {
+			super("lang");
+			var code = net.minestom.server.command.builder.arguments.ArgumentType.Word("code");
+			code.setSuggestionCallback(suggest("fr", "en", "reload", "status"));
+			addSyntax((sender, context) -> {
+				if (!(sender instanceof Player player)) {
+					reloadLangs(sender);
+					return;
+				}
+				String word = context.get(code).trim().toLowerCase(java.util.Locale.ROOT);
+				if (word.equals("reload")) {
+					reloadLangs(sender);
+					return;
+				}
+				if (word.equals("status")) {
+					player.sendMessage(Messages.raw(HubWelcome.langOf(player),
+						"lang.status", LANG_SYNC.describe()));
+					return;
+				}
+				HubSettings.Language lang = HubSettings.Language.byCode(word);
+				HubWelcome.setLanguage(player, lang);
+				player.sendMessage(Messages.get(lang, "cmd.lang.set", lang.code()));
+			}, code);
+			setDefaultExecutor((sender, context) -> {
+				if (sender instanceof Player player) {
+					player.sendMessage(net.kyori.adventure.text.Component.text("/lang <"
+						+ HubWelcome.langOf(player).code() + "> (fr|en)"));
+				}
+			});
+		}
+	}
+
+	/**
+	 * Manual LangSync override: admins (or console) pull the bundles now.
+	 * Logs one line; failures keep the live bundles and say why.
+	 */
+	static void reloadLangs(net.minestom.server.command.CommandSender sender) {
+		HubSettings.Language viewer = sender instanceof Player player
+			? HubWelcome.langOf(player) : HubSettings.Language.FR;
+		if (sender instanceof Player player && !HubWelcome.rankOf(player).canAdministrate()) {
+			player.sendMessage(Messages.get(viewer, "lang.reload.denied"));
+			return;
+		}
+		LangSync.Result result = LANG_SYNC.pollManual();
+		switch (result.outcome()) {
+			case APPLIED -> {
+				if (sender instanceof Player player) {
+					player.sendMessage(Messages.get(viewer, "lang.reload.done",
+						result.frKeys(), result.enKeys()));
+				} else System.out.println("[LANG] reload from console: " + result.detail() + ".");
+			}
+			case NOT_MODIFIED -> {
+				if (sender instanceof Player player) {
+					player.sendMessage(Messages.get(viewer, "lang.reload.done",
+						result.frKeys(), result.enKeys()));
+				}
+			}
+			case DISABLED -> {
+				if (sender instanceof Player player) {
+					player.sendMessage(Messages.get(viewer, "lang.reload.disabled"));
+				}
+			}
+			default -> {
+				if (sender instanceof Player player) {
+					player.sendMessage(Messages.get(viewer, "lang.reload.failed", result.detail()));
+				}
+			}
+		}
 	}
 }

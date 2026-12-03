@@ -21,6 +21,13 @@ public record HubSettings(Language language, boolean announcements, boolean auto
         public String code() {
             return code;
         }
+
+        public static Language byCode(String code) {
+            for (Language lang : values()) {
+                if (lang.code.equalsIgnoreCase(code)) return lang;
+            }
+            return FR;
+        }
     }
 
     public enum Density {

@@ -34,6 +34,11 @@ public final class SettingsStore {
         return this.cache.computeIfAbsent(player, this::read);
     }
 
+    /** True once the player has a settings file (first-join detection gate). */
+    public boolean exists(final UUID player) {
+        return Files.isRegularFile(this.dir.resolve(player + ".yml"));
+    }
+
     public void save(final UUID player, final HubSettings settings) {
         this.cache.put(player, settings);
         try {

@@ -32,3 +32,20 @@ est documenté dans `docs/NETWORK.md` de rush. Pour converger vers ce lobby
 commun, un backend remplace ses connecteurs : au lieu de téléporter en local,
 le `GameConnector` de chaque jeu envoie le joueur vers son serveur Velocity
 (`hg`, `rush`), et `/server hub|hg|rush` reste disponible pour le staff.
+
+## Langues : LangSync + hotbar
+
+Le hub porte le même mécanisme que combats (`eu.gangui.hub.text.LangSync`) :
+poll 30 s (jamais sous 15 s) sur `hub/fr.properties` et `hub/en.properties`
+dans `djeel/gangui-lang` (branche `main`, dossier `hub/`), ETag/304 par
+fichier, token via `LANG_GITHUB_TOKEN`, fallback embarqué, backoff 5 min sur
+429/403. Config par env : `HUB_LANG_REPO_URL` (défaut gangui-lang, vide =
+désactivé), `HUB_LANG_BRANCH` (défaut `main`), `HUB_LANG_INTERVAL_SECONDS`
+(défaut 30). `/lang fr|en` change la langue (persistée, board + pseudo +
+hotbar repeints), `/lang reload|status` est réservé aux admins (console
+autorisée). Au premier join sans réglages, la locale client décide (`en` →
+EN, sinon FR).
+
+Hotbar lobby : boussole slot 0 (ouvre `/menu`), comparateur dernier slot
+(slot 8, ouvre les réglages). Les deux items sont nommés dans la langue du
+joueur, protégés contre le drop, et actifs uniquement sur l'instance hub.
