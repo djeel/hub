@@ -10,16 +10,30 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Rank persistence: {@code ranks.json} maps player UUID to rank name.
- * No owner configured: the first player to join claims ADMIN (P0 single-server setup).
+ * Rank persistence with network-wide sharing: when RANK_FILE is set every
+ * backend reads and writes the same file, so a grade granted anywhere
+ * applies on hub, rush, hg and combats alike.
+ * The configured owner is always ADMIN; when no owner is set and the file is
+ * empty, the first player to join claims ADMIN (P0 single-server setup).
+ *
+ * <p>Legacy migration: the pre-unify hub only knew {@code ADMIN}, {@code MOD},
+ * {@code VIP} and {@code PLAYER}. {@code VIP} and {@code PLAYER} no longer
+ * exist and load as {@code MEMBER}; every other stored grade keeps its name.
  */
 public final class RankStore {
 
+	/** Pre-unify hub grades, folded into MEMBER on load. */
+	private static final Map<String, Rank> LEGACY = Map.of(
+		"VIP", Rank.MEMBER,
+		"PLAYER", Rank.MEMBER);
+
 	private final Path file;
+	private final String owner;
 	private final Map<UUID, Rank> ranks = new HashMap<>();
 
-	public RankStore(Path file) {
+	public RankStore(Path file, String owner) {
 		this.file = file;
+		this.owner = owner == null ? "" : owner.trim().toLowerCase(Locale.ROOT);
 		load();
 	}
 
@@ -29,18 +43,19 @@ public final class RankStore {
 		return env == null || env.isBlank() ? legacyDefault : Path.of(env);
 	}
 
-	public Rank rankOf(UUID uuid, String username) {
+	public synchronized Rank rankOf(UUID uuid, String username) {
 		Rank rank = ranks.get(uuid);
 		if (rank != null) return rank;
-		if (ranks.isEmpty()) {
+		if (!owner.isEmpty() && owner.equals(username.toLowerCase(Locale.ROOT))) return Rank.ADMIN;
+		if (ranks.isEmpty() && owner.isEmpty()) {
 			ranks.put(uuid, Rank.ADMIN);
 			save();
 			return Rank.ADMIN;
 		}
-		return Rank.PLAYER;
+		return Rank.MEMBER;
 	}
 
-	public void setRank(UUID uuid, Rank rank) {
+	public synchronized void setRank(UUID uuid, Rank rank) {
 		ranks.put(uuid, rank);
 		save();
 	}
@@ -52,7 +67,9 @@ public final class RankStore {
 			for (String part : json.replace("{", "").replace("}", "").split(",")) {
 				String[] kv = part.replace("\"", "").trim().split(":");
 				if (kv.length != 2) continue;
-				Rank rank = Rank.byName(kv[1].trim());
+				String raw = kv[1].trim();
+				Rank rank = Rank.byName(raw);
+				if (rank == null) rank = LEGACY.get(raw.toUpperCase(Locale.ROOT));
 				if (rank == null) continue;
 				ranks.put(UUID.fromString(kv[0].trim()), rank);
 			}

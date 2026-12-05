@@ -1,5 +1,7 @@
 package eu.gangui.hub.ui;
 
+import eu.gangui.hub.settings.HubSettings;
+import eu.gangui.hub.text.Messages;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -31,7 +33,18 @@ public final class Theme {
 			.append(Component.text(value, TextColor.color(0xF2F4FA)));
 	}
 
+	/** Gray address line for the player list footer. */
 	public static Component tabFooter(String address) {
 		return Component.text(address, TextColor.color(0xA6AEC2));
+	}
+
+	/** MCPvP-Tab header: network name plus live online count. */
+	public static Component tabHeader(HubSettings.Language lang, int online) {
+		return Messages.get(lang, "tab.header", Messages.get(lang, "tab.online", online));
+	}
+
+	/** Player list footer from the lang bundle (house address). */
+	public static Component tabFooter(HubSettings.Language lang) {
+		return Messages.get(lang, "tab.footer");
 	}
 }

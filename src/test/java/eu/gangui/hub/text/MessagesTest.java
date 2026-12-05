@@ -14,8 +14,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Both bundles carry the same keys, and every template parses. */
 final class MessagesTest {
 
-	private static final String[] KEYS = {"rank.admin", "rank.mod", "rank.vip", "rank.player",
+	private static final String[] KEYS = {"rank.ai", "rank.admin", "rank.mod", "rank.build",
+		"rank.dev", "rank.media", "rank.aether", "rank.lumos", "rank.nox", "rank.host",
+		"rank.member", "rank.ally", "rank.enemy",
 		"board.rank", "board.rank.none", "board.name", "board.online",
+		"tab.header", "tab.online", "tab.footer",
+		"chat.hover.hint", "profile.unknown",
 		"welcome.body", "welcome.discord", "hub.join", "hub.quit",
 		"menu.choose", "menu.settings", "menu.settings.desc", "menu.open",
 		"menu.game.rush.desc", "menu.game.hg.desc", "menu.game.combats.desc",
@@ -51,7 +55,7 @@ final class MessagesTest {
 			.serialize(Messages.get(HubSettings.Language.FR, "welcome.body")).contains("/menu"));
 		assertTrue(PlainTextComponentSerializer.plainText()
 			.serialize(Messages.get(HubSettings.Language.EN, "welcome.body")).contains("/menu"));
-		assertEquals("ᴀᴅᴍɪɴ",
+		assertEquals("Admin",
 			Messages.raw(HubSettings.Language.FR, "rank.admin"));
 	}
 }

@@ -79,6 +79,11 @@ public final class Messages {
 		return filled;
 	}
 
+	/** Renders an already-formatted MiniMessage string (scoreboard lines, team tags). */
+	public static Component mini(String template) {
+		return MM.deserialize(template).decoration(TextDecoration.ITALIC, false);
+	}
+
 	/**
 	 * Hot-swaps the live bundles with freshly fetched ones. Overlay
 	 * semantics: keys missing remotely keep their embedded value, so a

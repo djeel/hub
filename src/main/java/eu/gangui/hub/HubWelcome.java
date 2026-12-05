@@ -5,12 +5,15 @@ import eu.gangui.hub.menu.GameMenu;
 import eu.gangui.hub.rank.ChatFormat;
 import eu.gangui.hub.rank.Rank;
 import eu.gangui.hub.rank.RankStore;
+import eu.gangui.hub.rank.TierLadder;
 import eu.gangui.hub.settings.HubSettings;
 import eu.gangui.hub.settings.SettingsMenu;
 import eu.gangui.hub.settings.SettingsStore;
 import eu.gangui.hub.text.Messages;
+import eu.gangui.hub.ui.BoardModel;
 import eu.gangui.hub.ui.Theme;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -19,10 +22,6 @@ import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextColor;
-import net.kyori.adventure.text.minimessage.MiniMessage;
-import net.kyori.adventure.title.Title;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.GlobalEventHandler;
@@ -43,24 +42,25 @@ import org.jspecify.annotations.NullMarked;
 @NullMarked
 public final class HubWelcome {
 
-	private static final MiniMessage MM = MiniMessage.miniMessage();
-
-	/** Thin rules framing the board, under the title and at the bottom (hg parity). */
-	private static Component sep() {
-		return MM.deserialize("<#6D7488><st>------------</st>");
-	}
-
 	private static final Map<UUID, Sidebar> BOARDS = new ConcurrentHashMap<>();
-	private static final Map<UUID, eu.gangui.hub.settings.HubSettings.Language> BLANGS =
+	private static final Map<UUID, HubSettings.Language> BLANGS =
 		new ConcurrentHashMap<>();
+	private static final Map<UUID, List<String>> LAST_LINES = new ConcurrentHashMap<>();
+	private static final Map<UUID, String> LAST_TAB = new ConcurrentHashMap<>();
 
 	private static RankStore ranks;
-	private static eu.gangui.hub.settings.SettingsStore settings;
+	private static SettingsStore settings;
 
 	/** Must be called once at boot, before {@link #install}. */
 	public static void init(final Path dataDir) {
-		ranks = new RankStore(RankStore.sharedFile(dataDir.resolve("ranks.json")));
-		settings = new eu.gangui.hub.settings.SettingsStore(dataDir.resolve("settings"));
+		ranks = new RankStore(RankStore.sharedFile(dataDir.resolve("ranks.json")), owner());
+		settings = new SettingsStore(dataDir.resolve("settings"));
+	}
+
+	/** Network owner from {@code OWNER}: always ADMIN on every backend. */
+	static String owner() {
+		String owner = System.getenv("OWNER");
+		return owner == null ? "" : owner.trim();
 	}
 
 	static HubSettings.Language langOf(final Player player) {
@@ -72,8 +72,16 @@ public final class HubWelcome {
 
 	static Rank rankOf(final Player player) {
 		RankStore store = ranks;
-		if (store == null) return Rank.PLAYER;
+		if (store == null) return Rank.MEMBER;
 		return store.rankOf(player.getUuid(), player.getUsername());
+	}
+
+	/**
+	 * Visible tier of a player. The hub ships no skill backend, so the tag
+	 * stays UNRANKED (affichage seul); ChatFormat hides the tag entirely.
+	 */
+	static TierLadder.Tier tierOf(final Player player) {
+		return TierLadder.Tier.UNRANKED;
 	}
 
 	/**
@@ -99,7 +107,6 @@ public final class HubWelcome {
 	}
 
 	/** Persists a language switch and repaints board, nametag and hotbar. */
-	@SuppressWarnings("deprecation")
 	static void setLanguage(final Player player, final HubSettings.Language lang) {
 		SettingsStore store = settings;
 		if (store != null) {
@@ -108,10 +115,8 @@ public final class HubWelcome {
 				current.autoQueue(), current.density()));
 		}
 		BLANGS.put(player.getUuid(), lang);
-		Rank rank = rankOf(player);
-		Component display = ChatFormat.displayName(rank, lang, player.getUsername());
-		player.setDisplayName(display);
-		player.setCustomName(display);
+		applyRankVisuals(player);
+		refreshTabHeader(player);
 		refreshBoards();
 		if (HubBootstrap.HUB != null && player.getInstance() == HubBootstrap.HUB) {
 			HubHotbar.give(player, lang);
@@ -121,22 +126,63 @@ public final class HubWelcome {
 	private HubWelcome() {
 	}
 
+	/** Rank visuals: tab-list name and overhead nametag wear grade plus tier. */
+	static void applyRankVisuals(final Player player) {
+		Rank rank = rankOf(player);
+		TierLadder.Tier tier = tierOf(player);
+		HubSettings.Language lang = langOf(player);
+		player.setDisplayName(ChatFormat.displayName(rank, tier, lang, player.getUsername()));
+		setNametag(player, ChatFormat.nametag(rank, tier, lang, player.getUsername()));
+		if (rank.canModerate()) {
+			player.setAllowFlying(true);
+		}
+	}
+
+	/**
+	 * Overhead plate: entity metadata custom name + visible, one packet via
+	 * editEntityMeta. Entity.setCustomName writes the same entries but is
+	 * deprecated and notifies per call; batching keeps it to a single
+	 * EntityMetaDataPacket. Entries live on the entity, so setInstance and
+	 * teleport need no re-apply; the respawned client re-renders the plate.
+	 */
+	static void setNametag(final Player player, final Component name) {
+		player.editEntityMeta(net.minestom.server.entity.metadata.EntityMeta.class, meta -> {
+			meta.set(net.minestom.server.entity.MetadataDef.CUSTOM_NAME, name);
+			meta.set(net.minestom.server.entity.MetadataDef.CUSTOM_NAME_VISIBLE, true);
+		});
+	}
+
+	/**
+	 * MCPvP-Tab header/footer: network name, live online count, house address.
+	 * Differential like the board: resent only when lang or count moves.
+	 */
+	static void refreshTabHeader(final Player player) {
+		HubSettings.Language lang = langOf(player);
+		int online = MinecraftServer.getConnectionManager().getOnlinePlayers().size();
+		String key = lang.name() + "|" + online;
+		if (key.equals(LAST_TAB.get(player.getUuid()))) return;
+		LAST_TAB.put(player.getUuid(), key);
+		player.sendPlayerListHeaderAndFooter(Theme.tabHeader(lang, online), Theme.tabFooter(lang));
+	}
+
 	/** Registers hub chat format, quit feed, hotbar guard and hotbar use. */
 	public static void install(final GlobalEventHandler events) {
 		events.addListener(PlayerChatEvent.class, event -> {
 			Player player = event.getPlayer();
-			event.setFormattedMessage(ChatFormat.line(rankOf(player), langOf(player),
+			event.setFormattedMessage(ChatFormat.line(rankOf(player), tierOf(player), langOf(player),
 				player.getUsername(), event.getRawMessage()));
 		});
 		events.addListener(PlayerDisconnectEvent.class, event -> {
 			Player left = event.getPlayer();
 			BOARDS.remove(left.getUuid());
 			BLANGS.remove(left.getUuid());
+			LAST_LINES.remove(left.getUuid());
+			LAST_TAB.remove(left.getUuid());
 			refreshBoards();
 			Rank leftRank = rankOf(left);
 			String leftName = left.getUsername();
 			broadcastLang(viewerLang -> Messages.get(viewerLang, "hub.quit",
-				ChatFormat.displayName(leftRank, viewerLang, leftName)));
+				ChatFormat.displayName(leftRank, TierLadder.Tier.UNRANKED, viewerLang, leftName)));
 		});
 		events.addListener(ItemDropEvent.class, event -> {
 			if (HubHotbar.isHotbarItem(event.getItemStack().material())) {
@@ -162,23 +208,13 @@ public final class HubWelcome {
 	}
 
 	/** Full welcome sequence for a player arriving in the hub. */
-	@SuppressWarnings("deprecation")
 	public static void greet(final Player player) {
 		String name = player.getUsername();
 		var lang = langOf(player);
 		Rank rank = rankOf(player);
-		Component display = ChatFormat.displayName(rank, lang, name);
-		player.sendMessage(Messages.get(lang, "welcome.body"));
-		player.sendPlayerListHeaderAndFooter(
-			Theme.title("HUB"),
-			Theme.tabFooter("mc.gangui.eu"));
-		player.setDisplayName(display);
-		player.setCustomName(display);
-		player.setCustomNameVisible(true);
+		applyRankVisuals(player);
+		refreshTabHeader(player);
 		player.setEnableRespawnScreen(false);
-		if (rank.canModerate()) {
-			player.setAllowFlying(true);
-		}
 		BossBar bar = BossBar.bossBar(
 			Messages.get(lang, "welcome.discord"),
 			1.0f, BossBar.Color.BLUE, BossBar.Overlay.PROGRESS);
@@ -188,33 +224,33 @@ public final class HubWelcome {
 		player.playSound(Sound.sound(
 			Key.key("ui.toast.challenge_complete"), Sound.Source.MASTER, 0.4f, 1.0f));
 		Sidebar board = new Sidebar(Theme.title("HUB"));
-		board.createLine(new Sidebar.ScoreboardLine("sep_top", sep(), 5,
-			Sidebar.NumberFormat.blank()));
-		board.createLine(new Sidebar.ScoreboardLine("rank", rankBadge(rank, lang), 4,
-			Sidebar.NumberFormat.blank()));
-		board.createLine(new Sidebar.ScoreboardLine("name",
-			Theme.stat(Messages.raw(lang, "board.name"), name), 3,
-			Sidebar.NumberFormat.blank()));
-		board.createLine(new Sidebar.ScoreboardLine("online",
-			Theme.stat(Messages.raw(lang, "board.online"), onlineCount()), 2,
-			Sidebar.NumberFormat.blank()));
-		board.createLine(new Sidebar.ScoreboardLine("sep_bottom", sep(), 1,
-			Sidebar.NumberFormat.blank()));
-		board.createLine(new Sidebar.ScoreboardLine("footer",
-			Component.text("mc.gangui.eu", NamedTextColor.GOLD), 0,
-			Sidebar.NumberFormat.blank()));
 		BOARDS.put(player.getUuid(), board);
 		BLANGS.put(player.getUuid(), lang);
+		LAST_LINES.remove(player.getUuid());
 		board.addViewer(player);
+		paintLines(player, board, hubLines(rank, lang, name, onlineCount()));
 		HubHotbar.give(player, lang);
 		broadcastLang(viewerLang -> Messages.get(viewerLang, "hub.join",
-			ChatFormat.displayName(rank, viewerLang, name)));
+			ChatFormat.displayName(rank, TierLadder.Tier.UNRANKED, viewerLang, name)));
 	}
 
-	/** Grade line for the board: slate label, off-white grade, same as pseudo. */
-	static Component rankBadge(final Rank rank,
-		final eu.gangui.hub.settings.HubSettings.Language lang) {
-		return Theme.stat(Messages.raw(lang, "board.rank"), rank.gradeName(lang));
+	/** Hub-shape lobby card: grade, pseudo and online between separators. Pure, tested. */
+	static List<String> hubLines(final Rank rank, final HubSettings.Language lang,
+		final String username, final String online) {
+		return BoardModel.lobbyLines(
+			gradeLine(rank, lang),
+			BoardModel.stat(Messages.raw(lang, "board.name"), username),
+			BoardModel.stat(Messages.raw(lang, "board.online"), online));
+	}
+
+	/** Hub-shape grade line: grade in its own color, plain member fallback. */
+	static String gradeLine(final Rank rank, final HubSettings.Language lang) {
+		if (rank == Rank.MEMBER) {
+			return BoardModel.stat(Messages.raw(lang, "board.rank"),
+				Messages.raw(lang, "board.rank.none"));
+		}
+		return "<color:#A6AEC2>" + Messages.raw(lang, "board.rank") + "</color><color:#6D7488> • </color>"
+			+ rank.miniLabel(lang);
 	}
 
 	private static String onlineCount() {
@@ -225,22 +261,54 @@ public final class HubWelcome {
 	public static void refreshBoards() {
 		for (Map.Entry<UUID, Sidebar> e : BOARDS.entrySet()) {
 			var lang = BLANGS.getOrDefault(e.getKey(),
-				eu.gangui.hub.settings.HubSettings.Language.FR);
+				HubSettings.Language.FR);
 			var board = e.getValue();
-			if (board.getLine("rank") != null) {
-				Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(e.getKey());
-				if (p != null) board.updateLineContent("rank", rankBadge(rankOf(p), lang));
+			Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(e.getKey());
+			if (p == null || !p.isOnline()) continue;
+			paintLines(p, board, hubLines(rankOf(p), lang, p.getUsername(), onlineCount()));
+			refreshTabHeader(p);
+		}
+	}
+
+	/** Differential repaint: only changed lines touch the client. */
+	static void paintLines(final Player player, final Sidebar board, final List<String> lines) {
+		List<String> prev = LAST_LINES.put(player.getUuid(), List.copyOf(lines));
+		int score = lines.size();
+		String[] blanks = {"§f", "§e", "§d", "§c", "§b", "§a", "§9", "§8"};
+		int blank = 0;
+		for (int i = 0; i < lines.size(); i++) {
+			if (prev != null && i < prev.size() && lines.get(i).equals(prev.get(i))) {
+				score--;
+				blank = blank + (lines.get(i).isEmpty() ? 1 : 0);
+				continue;
 			}
-			if (board.getLine("online") != null) {
-				board.updateLineContent("online",
-					Theme.stat(Messages.raw(lang, "board.online"), onlineCount()));
+			String raw = lines.get(i);
+			Component text = raw.isEmpty()
+				? net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
+					.deserialize(blanks[blank++ % blanks.length])
+				: Messages.mini(raw);
+			ensureLine(board, "l" + i, text, score--);
+		}
+		if (prev == null || prev.size() != lines.size()) {
+			for (int i = lines.size(); i < 16; i++) {
+				if (board.getLine("l" + i) != null) {
+					board.updateLineContent("l" + i,
+						net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
+							.deserialize(blanks[blank++ % blanks.length]));
+				}
 			}
 		}
 	}
 
+	static void ensureLine(final Sidebar board, final String id, final Component content, final int score) {
+		if (board.getLine(id) != null) board.updateLineContent(id, content);
+		else board.createLine(new Sidebar.ScoreboardLine(id, content, score,
+			Sidebar.NumberFormat.blank()));
+	}
+
 	/** Broadcasts in each viewer's language (same house rule as hg/rush). */
 	static void broadcastLang(final java.util.function.Function<
-		eu.gangui.hub.settings.HubSettings.Language, Component> perLang) {
+		HubSettings.Language, Component> perLang) {
 		for (Player online : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
 			online.sendMessage(perLang.apply(langOf(online)));
 		}
