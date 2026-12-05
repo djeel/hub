@@ -1,6 +1,9 @@
 package eu.gangui.hub.ui;
 
+import eu.gangui.common.presentation.BoardModel;
+import eu.gangui.common.presentation.Theme;
 import eu.gangui.hub.settings.HubSettings;
+import eu.gangui.hub.text.HubTexts;
 import eu.gangui.hub.text.Messages;
 import java.util.List;
 import net.kyori.adventure.text.Component;
@@ -38,10 +41,10 @@ final class BoardModelTest {
 	@Test
 	void tabHeaderCarriesHubNameAndCount() {
 		for (HubSettings.Language lang : HubSettings.Language.values()) {
-			Component header = Theme.tabHeader(lang, 7);
+			Component header = Theme.tabHeader(HubTexts.INSTANCE, HubTexts.lang(lang), 7);
 			assertTrue(plain(header).contains("HUB"));
 			assertTrue(plain(header).contains("7"));
-			assertTrue(plain(Theme.tabFooter(lang)).contains("mc.gangui.eu"));
+			assertTrue(plain(Theme.tabFooter(HubTexts.INSTANCE, HubTexts.lang(lang), "")).contains("mc.gangui.eu"));
 		}
 	}
 }

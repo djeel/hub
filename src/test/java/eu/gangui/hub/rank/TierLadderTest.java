@@ -1,5 +1,7 @@
 package eu.gangui.hub.rank;
 
+import eu.gangui.common.rank.TierLadder;
+
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 

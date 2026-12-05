@@ -1,17 +1,18 @@
 package eu.gangui.hub;
 
+import eu.gangui.common.presentation.BoardModel;
+import eu.gangui.common.presentation.Theme;
+import eu.gangui.common.rank.ChatFormat;
+import eu.gangui.common.rank.Rank;
+import eu.gangui.common.rank.RankStore;
+import eu.gangui.common.rank.TierLadder;
 import eu.gangui.hub.binding.MinestomCanvas;
 import eu.gangui.hub.menu.GameMenu;
-import eu.gangui.hub.rank.ChatFormat;
-import eu.gangui.hub.rank.Rank;
-import eu.gangui.hub.rank.RankStore;
-import eu.gangui.hub.rank.TierLadder;
 import eu.gangui.hub.settings.HubSettings;
 import eu.gangui.hub.settings.SettingsMenu;
 import eu.gangui.hub.settings.SettingsStore;
+import eu.gangui.hub.text.HubTexts;
 import eu.gangui.hub.text.Messages;
-import eu.gangui.hub.ui.BoardModel;
-import eu.gangui.hub.ui.Theme;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -131,8 +132,10 @@ public final class HubWelcome {
 		Rank rank = rankOf(player);
 		TierLadder.Tier tier = tierOf(player);
 		HubSettings.Language lang = langOf(player);
-		player.setDisplayName(ChatFormat.displayName(rank, tier, lang, player.getUsername()));
-		setNametag(player, ChatFormat.nametag(rank, tier, lang, player.getUsername()));
+		player.setDisplayName(ChatFormat.displayName(rank, tier, HubTexts.INSTANCE, HubTexts.lang(lang),
+			player.getUsername()));
+		setNametag(player, ChatFormat.nametag(rank, tier, HubTexts.INSTANCE, HubTexts.lang(lang),
+			player.getUsername()));
 		if (rank.canModerate()) {
 			player.setAllowFlying(true);
 		}
@@ -162,14 +165,17 @@ public final class HubWelcome {
 		String key = lang.name() + "|" + online;
 		if (key.equals(LAST_TAB.get(player.getUuid()))) return;
 		LAST_TAB.put(player.getUuid(), key);
-		player.sendPlayerListHeaderAndFooter(Theme.tabHeader(lang, online), Theme.tabFooter(lang));
+		player.sendPlayerListHeaderAndFooter(
+			Theme.tabHeader(HubTexts.INSTANCE, HubTexts.lang(lang), online),
+			Theme.tabFooter(HubTexts.INSTANCE, HubTexts.lang(lang), ""));
 	}
 
 	/** Registers hub chat format, quit feed, hotbar guard and hotbar use. */
 	public static void install(final GlobalEventHandler events) {
 		events.addListener(PlayerChatEvent.class, event -> {
 			Player player = event.getPlayer();
-			event.setFormattedMessage(ChatFormat.line(rankOf(player), tierOf(player), langOf(player),
+			event.setFormattedMessage(ChatFormat.line(rankOf(player), tierOf(player),
+				HubTexts.INSTANCE, HubTexts.lang(langOf(player)),
 				player.getUsername(), event.getRawMessage()));
 		});
 		events.addListener(PlayerDisconnectEvent.class, event -> {
@@ -182,7 +188,8 @@ public final class HubWelcome {
 			Rank leftRank = rankOf(left);
 			String leftName = left.getUsername();
 			broadcastLang(viewerLang -> Messages.get(viewerLang, "hub.quit",
-				ChatFormat.displayName(leftRank, TierLadder.Tier.UNRANKED, viewerLang, leftName)));
+				ChatFormat.displayName(leftRank, TierLadder.Tier.UNRANKED, HubTexts.INSTANCE,
+					HubTexts.lang(viewerLang), leftName)));
 		});
 		events.addListener(ItemDropEvent.class, event -> {
 			if (HubHotbar.isHotbarItem(event.getItemStack().material())) {
@@ -231,7 +238,8 @@ public final class HubWelcome {
 		paintLines(player, board, hubLines(rank, lang, name, onlineCount()));
 		HubHotbar.give(player, lang);
 		broadcastLang(viewerLang -> Messages.get(viewerLang, "hub.join",
-			ChatFormat.displayName(rank, TierLadder.Tier.UNRANKED, viewerLang, name)));
+			ChatFormat.displayName(rank, TierLadder.Tier.UNRANKED, HubTexts.INSTANCE,
+				HubTexts.lang(viewerLang), name)));
 	}
 
 	/** Hub-shape lobby card: grade, pseudo and online between separators. Pure, tested. */
@@ -250,7 +258,7 @@ public final class HubWelcome {
 				Messages.raw(lang, "board.rank.none"));
 		}
 		return "<color:#A6AEC2>" + Messages.raw(lang, "board.rank") + "</color><color:#6D7488> • </color>"
-			+ rank.miniLabel(lang);
+			+ rank.miniLabel(HubTexts.INSTANCE, HubTexts.lang(lang));
 	}
 
 	private static String onlineCount() {

@@ -1,5 +1,8 @@
 package eu.gangui.hub.rank;
 
+import eu.gangui.common.rank.Rank;
+import eu.gangui.common.rank.RankStore;
+
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;

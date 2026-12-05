@@ -6,7 +6,8 @@ import java.util.Map;
 import eu.gangui.hub.binding.MinestomCanvas;
 import eu.gangui.hub.config.HubConfig;
 import eu.gangui.hub.menu.GameMenu;
-import eu.gangui.hub.rank.ChatFormat;
+import eu.gangui.common.rank.ChatFormat;
+import eu.gangui.hub.text.HubTexts;
 import eu.gangui.hub.settings.SettingsMenu;
 import eu.gangui.hub.settings.SettingsStore;
 import eu.gangui.hub.text.Messages;
@@ -69,7 +70,7 @@ public final class HubModule {
         profileCommand.setDefaultExecutor((sender, context) -> {
             if (sender instanceof Player player) {
                 var lang = HubWelcome.langOf(player);
-                player.sendMessage(ChatFormat.profileCard(HubWelcome.rankOf(player), lang,
+                player.sendMessage(ChatFormat.profileCard(HubWelcome.rankOf(player), HubTexts.INSTANCE, HubTexts.lang(lang),
                     player.getUsername()));
             }
         });
@@ -82,7 +83,7 @@ public final class HubModule {
                     player.sendMessage(Messages.get(lang, "profile.unknown", wanted));
                     return;
                 }
-                player.sendMessage(ChatFormat.profileCard(HubWelcome.rankOf(online), lang,
+                player.sendMessage(ChatFormat.profileCard(HubWelcome.rankOf(online), HubTexts.INSTANCE, HubTexts.lang(lang),
                     online.getUsername()));
             }
         }, targetArg);

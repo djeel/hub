@@ -1,6 +1,11 @@
 package eu.gangui.hub.rank;
 
+import eu.gangui.common.rank.ChatFormat;
+import eu.gangui.common.rank.Rank;
+import eu.gangui.common.rank.TierLadder;
+import eu.gangui.common.rank.TierTag;
 import eu.gangui.hub.settings.HubSettings;
+import eu.gangui.hub.text.HubTexts;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -43,9 +48,11 @@ final class TierTagTest {
 
 	@Test
 	void displayNameWearsRankBeforePseudo() {
-		String named = plain(ChatFormat.displayName(Rank.MOD, HubSettings.Language.EN, "Alex"));
+		String named = plain(ChatFormat.displayName(Rank.MOD, HubTexts.INSTANCE,
+			HubTexts.lang(HubSettings.Language.EN), "Alex"));
 		assertTrue(named.contains("MOD"));
 		assertTrue(named.endsWith("Alex"));
-		assertEquals("Steve", plain(ChatFormat.displayName(Rank.MEMBER, HubSettings.Language.FR, "Steve")));
+		assertEquals("Steve", plain(ChatFormat.displayName(Rank.MEMBER, HubTexts.INSTANCE,
+			HubTexts.lang(HubSettings.Language.FR), "Steve")));
 	}
 }

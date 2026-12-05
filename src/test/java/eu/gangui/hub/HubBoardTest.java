@@ -1,7 +1,8 @@
 package eu.gangui.hub;
 
-import eu.gangui.hub.rank.Rank;
+import eu.gangui.common.rank.Rank;
 import eu.gangui.hub.settings.HubSettings;
+import eu.gangui.hub.text.HubTexts;
 import eu.gangui.hub.text.Messages;
 import java.util.List;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -17,7 +18,8 @@ final class HubBoardTest {
 	void hubLinesCarryGradePseudoAndOnline() {
 		List<String> lines = HubWelcome.hubLines(Rank.MOD, HubSettings.Language.FR, "Sam", "3");
 		assertEquals(6, lines.size());
-		assertTrue(lines.get(1).contains(Rank.MOD.miniLabel(HubSettings.Language.FR)));
+		assertTrue(lines.get(1).contains(
+			Rank.MOD.miniLabel(HubTexts.INSTANCE, HubTexts.lang(HubSettings.Language.FR))));
 		assertTrue(PlainTextComponentSerializer.plainText()
 			.serialize(Messages.mini(lines.get(2))).contains("Sam"));
 		assertTrue(PlainTextComponentSerializer.plainText()
@@ -30,6 +32,7 @@ final class HubBoardTest {
 		assertTrue(PlainTextComponentSerializer.plainText().serialize(Messages.mini(grade))
 			.contains(Messages.raw(HubSettings.Language.FR, "board.rank.none")));
 		String mod = HubWelcome.gradeLine(Rank.MOD, HubSettings.Language.EN);
-		assertTrue(mod.contains(Rank.MOD.miniLabel(HubSettings.Language.EN)));
+		assertTrue(mod.contains(
+			Rank.MOD.miniLabel(HubTexts.INSTANCE, HubTexts.lang(HubSettings.Language.EN))));
 	}
 }

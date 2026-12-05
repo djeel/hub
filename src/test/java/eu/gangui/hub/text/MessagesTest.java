@@ -1,5 +1,6 @@
 package eu.gangui.hub.text;
 
+import eu.gangui.common.text.Texts;
 import eu.gangui.hub.settings.HubSettings;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -46,6 +47,24 @@ final class MessagesTest {
 		for (String key : KEYS) {
 			assertTrue(fr.containsKey(key), "fr lacks " + key);
 			assertTrue(en.containsKey(key), "en lacks " + key);
+		}
+	}
+
+	/** The lib key contract stays covered by both hub bundles (adoption gate). */
+	@Test
+	void libRequiredKeysArePresentInBothBundles() throws Exception {
+		Properties fr = new Properties();
+		Properties en = new Properties();
+		try (var in = Messages.class.getResourceAsStream("/lang/fr.properties")) {
+			fr.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+		}
+		try (var in = Messages.class.getResourceAsStream("/lang/en.properties")) {
+			en.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+		}
+		assertEquals(23, Texts.requiredKeys().size());
+		for (String key : Texts.requiredKeys()) {
+			assertTrue(fr.containsKey(key), "fr lacks lib key " + key);
+			assertTrue(en.containsKey(key), "en lacks lib key " + key);
 		}
 	}
 
