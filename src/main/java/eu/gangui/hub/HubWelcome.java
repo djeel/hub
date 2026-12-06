@@ -64,14 +64,14 @@ public final class HubWelcome {
 		return owner == null ? "" : owner.trim();
 	}
 
-	static HubSettings.Language langOf(final Player player) {
+	public static HubSettings.Language langOf(final Player player) {
 		HubSettings.Language fallback = HubSettings.Language.FR;
 		SettingsStore store = settings;
 		if (store == null) return fallback;
 		return store.load(player.getUuid()).language();
 	}
 
-	static Rank rankOf(final Player player) {
+	public static Rank rankOf(final Player player) {
 		RankStore store = ranks;
 		if (store == null) return Rank.MEMBER;
 		return store.rankOf(player.getUuid(), player.getUsername());
@@ -174,12 +174,18 @@ public final class HubWelcome {
 	public static void install(final GlobalEventHandler events) {
 		events.addListener(PlayerChatEvent.class, event -> {
 			Player player = event.getPlayer();
+			if (eu.gangui.hub.bugrep.BugrepModule.onChat(player, event.getRawMessage())) {
+				event.setCancelled(true);
+				return;
+			}
 			event.setFormattedMessage(ChatFormat.line(rankOf(player), tierOf(player),
 				HubTexts.INSTANCE, HubTexts.lang(langOf(player)),
 				player.getUsername(), event.getRawMessage()));
 		});
 		events.addListener(PlayerDisconnectEvent.class, event -> {
 			Player left = event.getPlayer();
+			eu.gangui.hub.bugrep.AnvilInput.drop(left.getUuid());
+			eu.gangui.hub.bugrep.BugrepModule.onQuit(left.getUuid());
 			BOARDS.remove(left.getUuid());
 			BLANGS.remove(left.getUuid());
 			LAST_LINES.remove(left.getUuid());

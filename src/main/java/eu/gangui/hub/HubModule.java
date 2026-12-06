@@ -3,6 +3,11 @@ package eu.gangui.hub;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import eu.gangui.hub.bugrep.AnvilInput;
+import eu.gangui.hub.bugrep.BugrepModule;
+import eu.gangui.hub.bugrep.GuiFrame;
 import eu.gangui.hub.binding.MinestomCanvas;
 import eu.gangui.hub.config.HubConfig;
 import eu.gangui.hub.menu.GameMenu;
@@ -19,6 +24,9 @@ import net.minestom.server.command.builder.Command;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.Event;
 import net.minestom.server.event.EventNode;
+import net.minestom.server.event.inventory.InventoryCloseEvent;
+import net.minestom.server.event.inventory.InventoryPreClickEvent;
+import net.minestom.server.event.player.PlayerAnvilInputEvent;
 import org.jspecify.annotations.NullMarked;
 
 /**
@@ -88,7 +96,52 @@ public final class HubModule {
             }
         }, targetArg);
         commands.register(menuCommand, settingsCommand, helpCommand, profileCommand);
+        installBugrep(commands, events, dataDir);
         return menu;
+    }
+
+    /**
+     * /bug reports: scope/type GUIs, anvil title, chat details, recap,
+     * GitHub send plus local queue fallback. Own GUI table, so Canvas
+     * menus are untouched: only our ids cancel clicks.
+     */
+    static void installBugrep(
+        final CommandManager commands,
+        final EventNode<Event> events,
+        final Path dataDir
+    ) {
+        final var bugGui = new ConcurrentHashMap<UUID, String>();
+        AnvilInput.bind(new AnvilInput.Env(HubWelcome::langOf, bugGui));
+        commands.register(BugrepModule.command(new BugrepModule.Env(HubWelcome::langOf, bugGui,
+            uuid -> "\u2014", uuid -> "hub", uuid -> "hub",
+            () -> dataDir, HubModule::bugrepAdminOf)));
+        events.addListener(InventoryPreClickEvent.class, event -> {
+            if (!(event.getPlayer() instanceof Player player)) return;
+            String id = bugGui.get(player.getUuid());
+            if (id == null) return;
+            event.setCancelled(true);
+            if (GuiFrame.isDeco(event.getClickedItem())) return;
+            if (AnvilInput.onGuiClick(player, id, event.getSlot())) return;
+            if (BugrepModule.onGuiClick(player, id, event.getSlot())) return;
+            player.closeInventory();
+            bugGui.remove(player.getUuid());
+        });
+        events.addListener(InventoryCloseEvent.class, event -> {
+            if (event.getPlayer() instanceof Player player && event.getNewInventory() == null) {
+                if (!AnvilInput.onClose(player)) bugGui.remove(player.getUuid());
+            }
+        });
+        events.addListener(PlayerAnvilInputEvent.class, event -> {
+            if (event.getPlayer() instanceof Player player) {
+                AnvilInput.onAnvilInput(player, event.getInput());
+            }
+        });
+    }
+
+    /** /bug admin check: online rank with administrate rights skips the send cooldown. */
+    static boolean bugrepAdminOf(final UUID uuid) {
+        Player online = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(uuid);
+        return online != null && HubWelcome.rankOf(online).canAdministrate();
     }
 
     /** Ready-made hub config: Rush, Hunger Games and Combats, labels + description keys. */
