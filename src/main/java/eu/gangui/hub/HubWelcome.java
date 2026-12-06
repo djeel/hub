@@ -1,6 +1,7 @@
 package eu.gangui.hub;
 
 import eu.gangui.common.presentation.BoardModel;
+import eu.gangui.common.presentation.GradeLine;
 import eu.gangui.common.presentation.Theme;
 import eu.gangui.common.rank.ChatFormat;
 import eu.gangui.common.rank.Rank;
@@ -258,14 +259,10 @@ public final class HubWelcome {
 			BoardModel.stat(Messages.raw(lang, "board.online"), online));
 	}
 
-	/** Hub-shape grade line: grade in its own color, plain member fallback. */
+	/** Hub-shape grade line via the canonical lib path (member reads stat). */
 	static String gradeLine(final Rank rank, final HubSettings.Language lang) {
-		if (rank == Rank.MEMBER) {
-			return BoardModel.stat(Messages.raw(lang, "board.rank"),
-				Messages.raw(lang, "board.rank.none"));
-		}
-		return "<color:#A6AEC2>" + Messages.raw(lang, "board.rank") + "</color><color:#6D7488> • </color>"
-			+ rank.miniLabel(HubTexts.INSTANCE, HubTexts.lang(lang));
+		return GradeLine.line(rank, HubTexts.INSTANCE, HubTexts.lang(lang),
+			Messages.raw(lang, "board.rank"), Messages.raw(lang, "board.rank.none"));
 	}
 
 	private static String onlineCount() {
