@@ -178,7 +178,8 @@ public final class MinestomCanvas {
             player.sendResourcePacks(ResourcePackRequest.resourcePackRequest()
                 .packs(info)
                 .required(false)
-                .prompt(Component.text("Pack visuel Gangui — menus stylés (recommandé)"))
+                .prompt(Component.text(eu.gangui.hub.text.Messages.raw(
+                    eu.gangui.hub.HubWelcome.langOf(player), "pack.prompt")))
                 .build());
         } catch (final Exception e) {
             LOG.warning("CANVAS_PACK send failed: " + e);

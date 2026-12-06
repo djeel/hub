@@ -69,7 +69,8 @@ public final class GuiFrame {
 	/** Standard close button: barrier on the bottom-right corner. */
 	public static ItemStack closeItem(HubSettings.Language lang) {
 		return ItemStack.of(Material.BARRIER)
-			.with(DataComponents.CUSTOM_NAME, Messages.get(lang, "close.name"));
+			.with(DataComponents.CUSTOM_NAME, Messages.get(lang, "close.name"))
+			.with(DataComponents.LORE, List.of(Messages.get(lang, "close.lore")));
 	}
 
 	/** Standard previous button: arrow with its hint lore. */

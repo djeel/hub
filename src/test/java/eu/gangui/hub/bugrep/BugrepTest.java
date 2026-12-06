@@ -52,7 +52,7 @@ final class BugrepTest {
 		"bug.queued", "bug.cooldown",
 		"anvil.invite", "anvil.slot.name", "anvil.slot.lore", "anvil.confirm.name",
 		"anvil.confirm.lore", "anvil.input.empty", "anvil.input.short", "anvil.input.long",
-		"anvil.input.charset", "close.name", "previous.name", "previous.lore"};
+		"anvil.input.charset", "close.name", "close.lore", "previous.name", "previous.lore"};
 
 	@Test
 	void titleBoundsAreFiveToEighty() {

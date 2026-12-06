@@ -243,6 +243,7 @@ public final class HubWelcome {
 		board.addViewer(player);
 		paintLines(player, board, hubLines(rank, lang, name, onlineCount()));
 		HubHotbar.give(player, lang);
+		player.sendMessage(Messages.get(lang, "welcome.body"));
 		broadcastLang(viewerLang -> Messages.get(viewerLang, "hub.join",
 			ChatFormat.displayName(rank, TierLadder.Tier.UNRANKED, HubTexts.INSTANCE,
 				HubTexts.lang(viewerLang), name)));
