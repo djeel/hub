@@ -118,7 +118,7 @@ public final class HubBootstrap {
 		System.out.println("HUB_TRANSFER " + player.getUsername() + " -> " + server);
 	}
 
-	/** Loads the hub world (flat single-dimension layout, End sky). */
+	/** Loads the hub world (flat single-dimension layout, overworld sky). */
 	@SuppressWarnings("removal")
 	static void openHub() {
 		String raw = System.getenv("HUB_WORLD");
@@ -131,13 +131,13 @@ public final class HubBootstrap {
 			throw new IllegalStateException(
 				"HUB_WORLD has no region/ dir: " + hub.toAbsolutePath());
 		}
-		var endKey = MinecraftServer.getDimensionTypeRegistry()
-			.getKey(Key.key("minecraft:the_end"));
-		if (endKey == null) {
-			throw new IllegalStateException("no minecraft:the_end dimension type registered");
+		var overworldKey = MinecraftServer.getDimensionTypeRegistry()
+			.getKey(Key.key("minecraft:overworld"));
+		if (overworldKey == null) {
+			throw new IllegalStateException("no minecraft:overworld dimension type registered");
 		}
 		HUB = MinecraftServer.getInstanceManager().createInstanceContainer(
-			endKey, new AnvilLoader(hub));
+			overworldKey, new AnvilLoader(hub));
 		HUB.setChunkSupplier(LightingChunk::new);
 		HUB.loadChunk(SPAWN.chunkX(), SPAWN.chunkZ()).join();
 		var lit = LightingChunk.relight(HUB, HUB.getChunks());
