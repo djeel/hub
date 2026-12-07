@@ -205,9 +205,7 @@ final class HubNametagsTest {
 			assertEquals(net.minestom.server.network.packet.server.play.TeamsPacket.NameTagVisibility.NEVER,
 				MinecraftServer.getTeamManager().getTeam(team).getNameTagVisibility());
 			var plate = HubNametags.plates().plateOf(player);
-			assertTrue(plate != null && plate.getInstance() == player.getInstance());
-			assertEquals(player.getPosition().y() + eu.gangui.common.teams.ExactNametags.STAND_Y,
-				plate.getPosition().y(), 1e-9);
+			assertTrue(plate != null && player.getPassengers().contains(plate));
 			assertEquals(EntityType.TEXT_DISPLAY, plate.getEntityType());
 			var text = new java.util.concurrent.atomic.AtomicReference<Component>();
 			plate.editEntityMeta(net.minestom.server.entity.metadata.display.TextDisplayMeta.class,
@@ -281,8 +279,11 @@ final class HubNametagsTest {
 			assertTrue(HubNametags.plates().isAttached(player));
 			player.getEntityMeta().setSneaking(true);
 			HubNametags.tick(player);
-			assertEquals(player.getPosition().y() + eu.gangui.common.teams.ExactNametags.SNEAK_Y,
-				HubNametags.plates().plateOf(player).getPosition().y(), 1e-9);
+						var y = new java.util.concurrent.atomic.AtomicReference<Double>();
+			HubNametags.plates().plateOf(player).editEntityMeta(
+				net.minestom.server.entity.metadata.display.TextDisplayMeta.class,
+				meta -> y.set(meta.getTranslation().y()));
+			assertEquals(eu.gangui.common.teams.ExactNametags.SNEAK_Y, y.get());
 		} finally {
 			clearPlayer(player, team);
 			player.remove();
