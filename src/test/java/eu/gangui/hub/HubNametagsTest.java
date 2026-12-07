@@ -205,7 +205,9 @@ final class HubNametagsTest {
 			assertEquals(net.minestom.server.network.packet.server.play.TeamsPacket.NameTagVisibility.NEVER,
 				MinecraftServer.getTeamManager().getTeam(team).getNameTagVisibility());
 			var plate = HubNametags.plates().plateOf(player);
-			assertTrue(plate != null && player.getPassengers().contains(plate));
+			assertTrue(plate != null && plate.getInstance() == player.getInstance());
+			assertEquals(player.getPosition().y() + eu.gangui.common.teams.ExactNametags.STAND_Y,
+				plate.getPosition().y(), 1e-9);
 			assertEquals(EntityType.TEXT_DISPLAY, plate.getEntityType());
 			var text = new java.util.concurrent.atomic.AtomicReference<Component>();
 			plate.editEntityMeta(net.minestom.server.entity.metadata.display.TextDisplayMeta.class,
