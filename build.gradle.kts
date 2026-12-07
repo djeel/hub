@@ -23,6 +23,7 @@ repositories {
 
 dependencies {
 	implementation("net.minestom:minestom:$minestom")
+	implementation("eu.gangui:universe:1.0-SNAPSHOT")
 	implementation("net.kyori:adventure-text-minimessage:5.2.0")
 	implementation("eu.gangui.common:presentation:0.3.0")
 	implementation("eu.gangui.common:teams:0.2.0")

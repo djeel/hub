@@ -7,7 +7,7 @@ import java.nio.file.StandardCopyOption;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.LightingChunk;
-import net.minestom.server.instance.anvil.AnvilLoader;
+import net.minestom.server.instance.anvil.CompatAnvilLoader;
 import net.minestom.server.instance.block.Block;
 import net.minestom.testing.Env;
 import net.minestom.testing.EnvTest;
@@ -68,8 +68,10 @@ class HubWorldEnvTest {
 
 	@Test
 	void hubSpawnStandsOnFloor(Env env, @TempDir Path tmp) throws java.io.IOException {
-		@SuppressWarnings("removal")
-		Instance lobby = env.createEmptyInstance(new AnvilLoader(copyWorldToTemp(tmp)));
+		CompatAnvilLoader loader = new CompatAnvilLoader(copyWorldToTemp(tmp), Block.IRON_BARS);
+		assertTrue(loader.replacements().getOrDefault("minecraft:chain", 0L) > 0,
+			"real hub map must exercise the old chain ID compatibility path");
+		Instance lobby = env.createEmptyInstance(loader);
 		Pos spawn = spawn();
 		lobby.loadChunk(spawn.chunkX(), spawn.chunkZ()).join();
 		var floor = lobby.getBlock(spawn.blockX(), spawn.blockY() - 2, spawn.blockZ());
@@ -84,8 +86,10 @@ class HubWorldEnvTest {
 
 	@Test
 	void hubSpawnHasSkyLight(Env env, @TempDir Path tmp) throws java.io.IOException {
-		@SuppressWarnings("removal")
-		Instance lobby = env.createEmptyInstance(new AnvilLoader(copyWorldToTemp(tmp)));
+		CompatAnvilLoader loader = new CompatAnvilLoader(copyWorldToTemp(tmp), Block.IRON_BARS);
+		assertTrue(loader.replacements().getOrDefault("minecraft:chain", 0L) > 0,
+			"real hub map must exercise the old chain ID compatibility path");
+		Instance lobby = env.createEmptyInstance(loader);
 		lobby.setChunkSupplier(LightingChunk::new);
 		Pos spawn = spawn();
 		for (int dx = -1; dx <= 1; dx++) {

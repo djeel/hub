@@ -1,5 +1,6 @@
 package eu.gangui.hub;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -12,7 +13,8 @@ import net.minestom.server.event.player.AsyncPlayerConfigurationEvent;
 import net.minestom.server.event.player.PlayerSpawnEvent;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.LightingChunk;
-import net.minestom.server.instance.anvil.AnvilLoader;
+import net.minestom.server.instance.anvil.CompatAnvilLoader;
+import net.minestom.server.instance.block.Block;
 import net.minestom.server.network.NetworkBuffer;
 import net.minestom.server.timer.TaskSchedule;
 import eu.gangui.hub.binding.MinestomCanvas;
@@ -28,7 +30,7 @@ import org.jspecify.annotations.NullMarked;
 
 /**
  * Standalone hub backend for the Gangui network.
- * Serves the hub map (End sky), opens the game menu on arrival, and moves
+ * Serves the hub map (Overworld sky), opens the game menu on arrival, and moves
  * players to game backends through the proxy ({@code bungeecord:main}
  * {@code Connect} channel). Always runs behind the proxy: boots with modern
  * forwarding and fails fast without {@code VELOCITY_SECRET}.
@@ -136,8 +138,12 @@ public final class HubBootstrap {
 		if (overworldKey == null) {
 			throw new IllegalStateException("no minecraft:overworld dimension type registered");
 		}
-		HUB = MinecraftServer.getInstanceManager().createInstanceContainer(
-			overworldKey, new AnvilLoader(hub));
+		try {
+			HUB = MinecraftServer.getInstanceManager().createInstanceContainer(
+				overworldKey, new CompatAnvilLoader(hub, Block.IRON_BARS));
+		} catch (IOException error) {
+			throw new IllegalStateException("cannot stage hub world without changing original regions", error);
+		}
 		HUB.setChunkSupplier(LightingChunk::new);
 		HUB.loadChunk(SPAWN.chunkX(), SPAWN.chunkZ()).join();
 		var lit = LightingChunk.relight(HUB, HUB.getChunks());
