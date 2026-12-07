@@ -1,0 +1,173 @@
+package eu.gangui.hub;
+
+import java.lang.reflect.Field;
+import java.nio.file.Path;
+
+import eu.gangui.common.rank.ChatFormat;
+import eu.gangui.common.rank.Rank;
+import eu.gangui.common.rank.RankStore;
+import eu.gangui.common.rank.TierLadder;
+import eu.gangui.common.rank.TierTag;
+import eu.gangui.common.teams.NametagTeams;
+import eu.gangui.common.teams.TeamColors;
+import eu.gangui.hub.text.HubTexts;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.Player;
+import net.minestom.server.instance.Instance;
+import net.minestom.testing.Env;
+import net.minestom.testing.EnvTest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Nametags ride scoreboard teams: assign on join, move on grade change, drop
+ * on quit, prefix coherent with tab and chat. No entity metadata. The hub
+ * ships no skill backend, so the tier stays UNRANKED and the suffix empty.
+ */
+@EnvTest
+final class HubNametagsTest {
+
+	private static Component expectedPrefix(Rank rank, Player player) {
+		return rank.prefix(HubTexts.INSTANCE, HubTexts.lang(HubWelcome.langOf(player)));
+	}
+
+	private static Component expectedDisplayName(Rank rank, Player player) {
+		return ChatFormat.displayName(rank, TierLadder.Tier.UNRANKED, HubTexts.INSTANCE,
+			HubTexts.lang(HubWelcome.langOf(player)), player.getUsername());
+	}
+
+	private static RankStore stubRanks(Path dir) throws Exception {
+		RankStore store = new RankStore(dir.resolve("ranks.json"), "");
+		Field ranks = HubWelcome.class.getDeclaredField("ranks");
+		ranks.setAccessible(true);
+		ranks.set(null, store);
+		return store;
+	}
+
+	private static void clearPlayer(Player player, String... teams) throws Exception {
+		var manager = MinecraftServer.getTeamManager();
+		for (String team : teams) {
+			var owned = manager.getTeam(team);
+			if (owned != null) owned.removeMember(player.getUsername());
+			manager.deleteTeam(team);
+		}
+		HubNametags.bind(null);
+		Field ranks = HubWelcome.class.getDeclaredField("ranks");
+		ranks.setAccessible(true);
+		ranks.set(null, null);
+	}
+
+	@Test
+	void teamKeyIsSharedAndBounded() {
+		assertEquals("nt-mod-unranked", HubNametags.teamKey(Rank.MOD, TierLadder.Tier.UNRANKED));
+		assertEquals("nt-member-unranked", HubNametags.teamKey(Rank.MEMBER, TierLadder.Tier.UNRANKED));
+		assertEquals("nt-admin-unranked", HubNametags.teamKey(Rank.ADMIN, null));
+	}
+
+	@Test
+	void tierSuffixStaysEmptyWithoutSkillBackend() {
+		assertEquals(Component.empty(), HubNametags.tierSuffix(TierLadder.Tier.UNRANKED));
+		assertEquals(Component.empty(), HubNametags.tierSuffix(null));
+		assertEquals(Component.space().append(TierTag.tag(TierLadder.Tier.HT2)),
+			HubNametags.tierSuffix(TierLadder.Tier.HT2));
+	}
+
+	@Test
+	void assignPutsPlayerInGradeTeam(Env env, @TempDir Path dir) throws Exception {
+		Instance lobby = env.createEmptyInstance();
+		RankStore store = stubRanks(dir);
+		HubNametags.bind(new NametagTeams(MinecraftServer.getTeamManager()));
+		Player player = env.createPlayer(lobby, new Pos(0.5, 65.0, 0.5));
+		String team = HubNametags.teamKey(Rank.MOD, TierLadder.Tier.UNRANKED);
+		try {
+			store.setRank(player.getUuid(), Rank.MOD);
+			HubWelcome.applyRankVisuals(player);
+			var owned = MinecraftServer.getTeamManager().getTeam(team);
+			assertTrue(owned.getMembers().contains(player.getUsername()));
+			assertEquals(expectedPrefix(Rank.MOD, player), owned.getPrefix());
+			assertEquals(Component.empty(), owned.getSuffix());
+			assertEquals(TeamColors.nearest(Rank.MOD.nameColor()), owned.getTeamColor());
+			assertEquals(expectedDisplayName(Rank.MOD, player), player.getDisplayName());
+			String plain = PlainTextComponentSerializer.plainText().serialize(
+				owned.getPrefix().append(Component.text(player.getUsername())).append(owned.getSuffix()));
+			assertTrue(plain.contains("MOD"));
+			assertTrue(plain.contains(player.getUsername()));
+		} finally {
+			clearPlayer(player, team);
+			player.remove();
+			env.destroyInstance(lobby);
+		}
+	}
+
+	@Test
+	void rankChangeMovesTeamAndRefreshesStyle(Env env, @TempDir Path dir) throws Exception {
+		Instance lobby = env.createEmptyInstance();
+		RankStore store = stubRanks(dir);
+		HubNametags.bind(new NametagTeams(MinecraftServer.getTeamManager()));
+		Player player = env.createPlayer(lobby, new Pos(0.5, 65.0, 0.5));
+		String mod = HubNametags.teamKey(Rank.MOD, TierLadder.Tier.UNRANKED);
+		String admin = HubNametags.teamKey(Rank.ADMIN, TierLadder.Tier.UNRANKED);
+		try {
+			store.setRank(player.getUuid(), Rank.MOD);
+			HubWelcome.applyRankVisuals(player);
+			store.setRank(player.getUuid(), Rank.ADMIN);
+			HubWelcome.applyRankVisuals(player);
+			assertTrue(MinecraftServer.getTeamManager().getTeam(admin).getMembers().contains(player.getUsername()));
+			assertFalse(MinecraftServer.getTeamManager().getTeam(mod).getMembers().contains(player.getUsername()));
+			assertEquals(expectedPrefix(Rank.ADMIN, player),
+				MinecraftServer.getTeamManager().getTeam(admin).getPrefix());
+			assertEquals(expectedDisplayName(Rank.ADMIN, player), player.getDisplayName());
+		} finally {
+			clearPlayer(player, mod, admin);
+			player.remove();
+			env.destroyInstance(lobby);
+		}
+	}
+
+	@Test
+	void joinAssignsPlate(Env env, @TempDir Path dir) throws Exception {
+		Instance lobby = env.createEmptyInstance();
+		RankStore store = stubRanks(dir);
+		HubNametags.bind(new NametagTeams(MinecraftServer.getTeamManager()));
+		Player player = env.createPlayer(lobby, new Pos(0.5, 65.0, 0.5));
+		String team = HubNametags.teamKey(Rank.MOD, TierLadder.Tier.UNRANKED);
+		try {
+			store.setRank(player.getUuid(), Rank.MOD);
+			HubNametags.join(player);
+			assertTrue(MinecraftServer.getTeamManager().getTeam(team).getMembers().contains(player.getUsername()));
+		} finally {
+			clearPlayer(player, team);
+			player.remove();
+			env.destroyInstance(lobby);
+		}
+	}
+
+	@Test
+	void quitRemovesMember(Env env, @TempDir Path dir) throws Exception {
+		Instance lobby = env.createEmptyInstance();
+		RankStore store = stubRanks(dir);
+		HubNametags.bind(new NametagTeams(MinecraftServer.getTeamManager()));
+		Player player = env.createPlayer(lobby, new Pos(0.5, 65.0, 0.5));
+		String team = HubNametags.teamKey(Rank.MEMBER, TierLadder.Tier.UNRANKED);
+		try {
+			store.setRank(player.getUuid(), Rank.MEMBER);
+			HubNametags.apply(player);
+			assertTrue(MinecraftServer.getTeamManager().getTeam(team).getMembers().contains(player.getUsername()));
+			HubNametags.quit(player);
+			assertFalse(MinecraftServer.getTeamManager().getTeam(team).getMembers().contains(player.getUsername()));
+			assertNull(HubNametags.nametags().teamOf(player.getUsername()));
+		} finally {
+			clearPlayer(player, team);
+			player.remove();
+			env.destroyInstance(lobby);
+		}
+	}
+}

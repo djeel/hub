@@ -128,33 +128,28 @@ public final class HubWelcome {
 	private HubWelcome() {
 	}
 
-	/** Rank visuals: tab-list name and overhead nametag wear grade plus tier. */
+	/**
+	 * Rank visuals: tab-list name wears grade plus tier, and the overhead plate
+	 * rides a scoreboard team ({@link HubNametags}) with the same entry.
+	 *
+	 * <p>Why teams and not entity metadata: {@code PLAYER} entities ignore
+	 * {@code DATA_CUSTOM_NAME} client-side, so the old {@code setNametag}
+	 * metadata write rendered nothing above the head. Scoreboard teams
+	 * (prefix/suffix/color) are the standard path and feed nametag, tab list
+	 * and chat completion at once.
+	 */
 	static void applyRankVisuals(final Player player) {
 		Rank rank = rankOf(player);
 		TierLadder.Tier tier = tierOf(player);
 		HubSettings.Language lang = langOf(player);
 		player.setDisplayName(ChatFormat.displayName(rank, tier, HubTexts.INSTANCE, HubTexts.lang(lang),
 			player.getUsername()));
-		setNametag(player, ChatFormat.nametag(rank, tier, HubTexts.INSTANCE, HubTexts.lang(lang),
-			player.getUsername()));
+		HubNametags.apply(player);
 		if (rank.canModerate()) {
 			player.setAllowFlying(true);
 		}
 	}
 
-	/**
-	 * Overhead plate: entity metadata custom name + visible, one packet via
-	 * editEntityMeta. Entity.setCustomName writes the same entries but is
-	 * deprecated and notifies per call; batching keeps it to a single
-	 * EntityMetaDataPacket. Entries live on the entity, so setInstance and
-	 * teleport need no re-apply; the respawned client re-renders the plate.
-	 */
-	static void setNametag(final Player player, final Component name) {
-		player.editEntityMeta(net.minestom.server.entity.metadata.EntityMeta.class, meta -> {
-			meta.set(net.minestom.server.entity.MetadataDef.CUSTOM_NAME, name);
-			meta.set(net.minestom.server.entity.MetadataDef.CUSTOM_NAME_VISIBLE, true);
-		});
-	}
 
 	/**
 	 * MCPvP-Tab header/footer: network name, live online count, house address.
@@ -187,6 +182,7 @@ public final class HubWelcome {
 			Player left = event.getPlayer();
 			eu.gangui.hub.bugrep.AnvilInput.drop(left.getUuid());
 			eu.gangui.hub.bugrep.BugrepModule.onQuit(left.getUuid());
+			HubNametags.quit(left);
 			BOARDS.remove(left.getUuid());
 			BLANGS.remove(left.getUuid());
 			LAST_LINES.remove(left.getUuid());
@@ -226,6 +222,7 @@ public final class HubWelcome {
 		String name = player.getUsername();
 		var lang = langOf(player);
 		Rank rank = rankOf(player);
+		HubNametags.join(player);
 		applyRankVisuals(player);
 		refreshTabHeader(player);
 		player.setEnableRespawnScreen(false);
