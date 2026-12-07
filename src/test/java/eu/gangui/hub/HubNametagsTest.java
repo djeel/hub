@@ -281,11 +281,8 @@ final class HubNametagsTest {
 			assertTrue(HubNametags.plates().isAttached(player));
 			player.getEntityMeta().setSneaking(true);
 			HubNametags.tick(player);
-			var y = new java.util.concurrent.atomic.AtomicReference<Double>();
-			HubNametags.plates().plateOf(player).editEntityMeta(
-				net.minestom.server.entity.metadata.display.TextDisplayMeta.class,
-				meta -> y.set(meta.getTranslation().y()));
-			assertEquals(eu.gangui.common.teams.ExactNametags.SNEAK_Y, y.get());
+			assertEquals(player.getPosition().y() + eu.gangui.common.teams.ExactNametags.SNEAK_Y,
+				HubNametags.plates().plateOf(player).getPosition().y(), 1e-9);
 		} finally {
 			clearPlayer(player, team);
 			player.remove();
