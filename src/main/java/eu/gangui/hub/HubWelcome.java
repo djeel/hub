@@ -131,14 +131,15 @@ public final class HubWelcome {
 	}
 
 	/**
-	 * Rank visuals: tab-list name wears grade plus tier, and the overhead plate
-	 * rides a scoreboard team ({@link HubNametags}) with the same entry.
+	 * Rank visuals: tab-list name wears grade plus tier; the scoreboard team
+	 * holds the same entry for vanilla fallback while exact mode conceals its
+	 * nametag and follows the player with a free-floating display ({@link HubNametags}).
 	 *
-	 * <p>Why teams and not entity metadata: {@code PLAYER} entities ignore
+	 * <p>Why teams and not player entity metadata: {@code PLAYER} entities ignore
 	 * {@code DATA_CUSTOM_NAME} client-side, so the old {@code setNametag}
-	 * metadata write rendered nothing above the head. Scoreboard teams
-	 * (prefix/suffix/color) are the standard path and feed nametag, tab list
-	 * and chat completion at once.
+	 * metadata write rendered nothing above the head. Scoreboard teams supply
+	 * prefix/suffix/color for fallback and tab/chat completion; exact displays
+	 * preserve the full grade color above the player.
 	 */
 	static void applyRankVisuals(final Player player) {
 		Rank rank = rankOf(player);

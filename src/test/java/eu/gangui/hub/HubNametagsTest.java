@@ -29,9 +29,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Nametags ride scoreboard teams, exact by default, legacy behind a toggle:
- * assign on join, move on grade change, drop on quit, plate re-attached on
- * tick, prefix coherent with tab and chat. No entity metadata. The hub
+ * Nametags use scoreboard teams and free-floating exact displays by default,
+ * with legacy behind a toggle: assign on join, move on grade change, drop on
+ * quit, refresh position on tick, prefix coherent with tab and chat. The hub
  * ships no skill backend, so the tier stays UNRANKED and the suffix empty.
  */
 @EnvTest
@@ -136,6 +136,11 @@ final class HubNametagsTest {
 			assertEquals(expectedPrefix(Rank.ADMIN, player),
 				MinecraftServer.getTeamManager().getTeam(admin).getPrefix());
 			assertEquals(expectedDisplayName(Rank.ADMIN, player), player.getDisplayName());
+			var plate = HubNametags.plates().plateOf(player);
+			assertTrue(plate != null);
+			plate.editEntityMeta(net.minestom.server.entity.metadata.display.TextDisplayMeta.class,
+				meta -> assertEquals(HubNametags.plateLine(player, Rank.ADMIN, TierLadder.Tier.UNRANKED),
+					meta.getText()));
 		} finally {
 			clearPlayer(player, mod, admin);
 			player.remove();
@@ -193,7 +198,7 @@ final class HubNametagsTest {
 	}
 
 	@Test
-	void applyAttachesExactPlateAndConcealsTeam(Env env, @TempDir Path dir) throws Exception {
+	void applyPlacesFreeFloatingExactPlateAndConcealsTeam(Env env, @TempDir Path dir) throws Exception {
 		Instance lobby = env.createEmptyInstance();
 		RankStore store = stubRanks(dir);
 		bindExact();
@@ -205,11 +210,20 @@ final class HubNametagsTest {
 			assertEquals(net.minestom.server.network.packet.server.play.TeamsPacket.NameTagVisibility.NEVER,
 				MinecraftServer.getTeamManager().getTeam(team).getNameTagVisibility());
 			var plate = HubNametags.plates().plateOf(player);
-			assertTrue(plate != null && player.getPassengers().contains(plate));
+			assertTrue(plate != null);
+			assertTrue(player.getPassengers().isEmpty());
+			assertEquals(lobby, plate.getInstance());
+			assertEquals(0.5, plate.getPosition().x());
+			assertEquals(65.0 + eu.gangui.common.teams.ExactNametags.STAND_Y, plate.getPosition().y());
+			assertEquals(0.5, plate.getPosition().z());
 			assertEquals(EntityType.TEXT_DISPLAY, plate.getEntityType());
 			var text = new java.util.concurrent.atomic.AtomicReference<Component>();
 			plate.editEntityMeta(net.minestom.server.entity.metadata.display.TextDisplayMeta.class,
-				meta -> text.set(meta.getText()));
+				meta -> {
+					text.set(meta.getText());
+					assertEquals(net.minestom.server.coordinate.Vec.ZERO, meta.getTranslation());
+				});
+			assertEquals(HubNametags.plateLine(player, Rank.MOD, TierLadder.Tier.UNRANKED), text.get());
 			String plain = PlainTextComponentSerializer.plainText().serialize(text.get());
 			assertTrue(plain.contains("MOD"));
 			assertTrue(plain.contains(player.getUsername()));
@@ -234,6 +248,8 @@ final class HubNametagsTest {
 			assertEquals(net.minestom.server.network.packet.server.play.TeamsPacket.NameTagVisibility.ALWAYS,
 				MinecraftServer.getTeamManager().getTeam(team).getNameTagVisibility());
 			assertTrue(player.getPassengers().isEmpty());
+			assertNull(HubNametags.plates().plateOf(player));
+			assertEquals(0, HubNametags.plates().size());
 			assertTrue(MinecraftServer.getTeamManager().getTeam(team).getMembers().contains(player.getUsername()));
 		} finally {
 			clearPlayer(player, team);
@@ -252,9 +268,13 @@ final class HubNametagsTest {
 		try {
 			store.setRank(player.getUuid(), Rank.MOD);
 			HubNametags.apply(player);
+			var plate = HubNametags.plates().plateOf(player);
 			assertTrue(HubNametags.plates().isAttached(player));
 			HubNametags.quit(player);
 			assertTrue(player.getPassengers().isEmpty());
+			assertTrue(plate.isRemoved());
+			assertNull(HubNametags.plates().plateOf(player));
+			assertEquals(0, HubNametags.plates().size());
 			assertFalse(MinecraftServer.getTeamManager().getTeam(team).getMembers().contains(player.getUsername()));
 		} finally {
 			clearPlayer(player, team);
@@ -264,7 +284,7 @@ final class HubNametagsTest {
 	}
 
 	@Test
-	void tickReattachesAfterInstanceMoveAndLowersOnSneak(Env env, @TempDir Path dir) throws Exception {
+	void tickRestoresDetachedPlateAndTracksMovementAndSneak(Env env, @TempDir Path dir) throws Exception {
 		Instance lobby = env.createEmptyInstance();
 		RankStore store = stubRanks(dir);
 		bindExact();
@@ -273,17 +293,26 @@ final class HubNametagsTest {
 		try {
 			store.setRank(player.getUuid(), Rank.MOD);
 			HubNametags.apply(player);
+			var removed = HubNametags.plates().plateOf(player);
 			HubNametags.plates().detach(player);
+			assertTrue(removed.isRemoved());
 			assertFalse(HubNametags.plates().isAttached(player));
 			HubNametags.tick(player);
 			assertTrue(HubNametags.plates().isAttached(player));
+			var plate = HubNametags.plates().plateOf(player);
+			assertFalse(removed == plate);
+			player.teleport(new Pos(7.5, 68.0, -3.5)).join();
+			HubNametags.tick(player);
+			assertEquals(plate, HubNametags.plates().plateOf(player));
+			assertEquals(7.5, plate.getPosition().x());
+			assertEquals(68.0 + eu.gangui.common.teams.ExactNametags.STAND_Y, plate.getPosition().y());
+			assertEquals(-3.5, plate.getPosition().z());
 			player.getEntityMeta().setSneaking(true);
 			HubNametags.tick(player);
-						var y = new java.util.concurrent.atomic.AtomicReference<Double>();
-			HubNametags.plates().plateOf(player).editEntityMeta(
-				net.minestom.server.entity.metadata.display.TextDisplayMeta.class,
-				meta -> y.set(meta.getTranslation().y()));
-			assertEquals(eu.gangui.common.teams.ExactNametags.SNEAK_Y, y.get());
+			assertEquals(68.0 + eu.gangui.common.teams.ExactNametags.SNEAK_Y, plate.getPosition().y());
+			plate.editEntityMeta(net.minestom.server.entity.metadata.display.TextDisplayMeta.class,
+				meta -> assertEquals(net.minestom.server.coordinate.Vec.ZERO, meta.getTranslation()));
+			assertTrue(player.getPassengers().isEmpty());
 		} finally {
 			clearPlayer(player, team);
 			player.remove();
