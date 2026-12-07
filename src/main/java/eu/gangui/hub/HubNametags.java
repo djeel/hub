@@ -3,31 +3,46 @@ package eu.gangui.hub;
 import eu.gangui.common.rank.Rank;
 import eu.gangui.common.rank.TierLadder;
 import eu.gangui.common.rank.TierTag;
+import eu.gangui.common.teams.ExactNametags;
 import eu.gangui.common.teams.NametagTeams;
 import eu.gangui.common.teams.TeamColors;
 import eu.gangui.hub.text.HubTexts;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 
 /**
- * Grade plates over scoreboard teams, thin consumer of {@code eu.gangui.common:teams}.
+ * Grade plates, exact by default, legacy fallback behind a toggle.
  *
- * <p>One team per grade (the hub ships no skill backend, so the tier stays
- * {@code UNRANKED} and the suffix is empty): prefix is the rank prefix, color
- * the nearest legacy name color. {@code setDisplayName} is kept for the
- * tab-list line itself (hover card, click); the old metadata plate
- * ({@code DATA_CUSTOM_NAME}) is gone because {@code PLAYER} entities ignore
- * it client-side.
+ * <p>Scoreboard teams only speak the sixteen legacy colors, so a team entry
+ * can never wear MOD orange ({@code #FFA26E}) on the pseudo itself. Exact
+ * mode keeps the team (tab list, chat completion) but hides its vanilla
+ * plate ({@code nametagVisibility NEVER}) and rides one
+ * {@code TEXT_DISPLAY} passenger per player carrying the full
+ * {@code prefix + pseudo + suffix} line in exact colors. The passenger
+ * follows automatically; sneak lowers the plate; quit/disconnect detaches
+ * it. With the toggle off the team plate renders again in nearest-legacy
+ * colors and no passenger spawns.
+ *
+ * <p>Exact for every grade, MEMBER included: member off-white
+ * ({@code #F2F4FA}) is not legacy white either, and mixing modes would split
+ * sneak and distance behavior across grades. One display entity per player
+ * is negligible next to a lobby.
  */
 final class HubNametags {
 
+	/** Live switch, no restart of the service needed to flip it in code. */
+	private static volatile boolean exact =
+		Boolean.parseBoolean(System.getProperty("gangui.exact-plates", "true"));
+
 	private static volatile NametagTeams NAMETAGS;
+	private static volatile ExactNametags PLATES;
 
 	private HubNametags() {
 	}
 
-	/** Server teams, lazily bound. Tests swap a fresh instance via {@link #bind}. */
+	/** Server teams, lazily bound. Tests swap a scratch instance via {@link #bind}. */
 	static NametagTeams nametags() {
 		NametagTeams current = NAMETAGS;
 		if (current == null) {
@@ -37,9 +52,34 @@ final class HubNametags {
 		return current;
 	}
 
+	/** Exact plates. Tests swap a scratch instance via {@link #bindPlates}. */
+	static ExactNametags plates() {
+		ExactNametags current = PLATES;
+		if (current == null) {
+			current = new ExactNametags();
+			PLATES = current;
+		}
+		return current;
+	}
+
 	/** Test seam: bind a scratch instance, unbind with {@code bind(null)}. */
 	static void bind(NametagTeams teams) {
 		NAMETAGS = teams;
+	}
+
+	/** Test seam for the passenger plates, unbind with {@code bindPlates(null)}. */
+	static void bindPlates(ExactNametags plates) {
+		PLATES = plates;
+	}
+
+	/** Exact mode on. Default true, overridable with {@code -Dgangui.exact-plates=false}. */
+	static boolean isExact() {
+		return exact;
+	}
+
+	/** Flips the exact mode live; the next {@link #apply} converges every plate. */
+	static void setExact(boolean enabled) {
+		exact = enabled;
 	}
 
 	/** Team key for a grade, shared by every backend adopting teams. */
@@ -57,13 +97,44 @@ final class HubNametags {
 		return Component.space().append(TierTag.tag(tier));
 	}
 
-	/** (Re)assigns a player: call on join, grade change and language switch. */
+	/** Full plate line: grade prefix, pseudo in the grade color, tier suffix. */
+	static Component plateLine(Player player, Rank rank, TierLadder.Tier tier) {
+		Component prefix = rank.prefix(HubTexts.INSTANCE, HubTexts.lang(HubWelcome.langOf(player)));
+		Component pseudo = Component.text(player.getUsername(), rank.nameColor()).decoration(TextDecoration.BOLD, false);
+		return ExactNametags.line(prefix, pseudo, tierSuffix(tier));
+	}
+
+	/** (Re)assigns a player: call on join, grade change, language switch and respawn visuals. */
 	static void apply(Player player) {
 		Rank rank = HubWelcome.rankOf(player);
 		TierLadder.Tier tier = HubWelcome.tierOf(player);
 		Component prefix = rank.prefix(HubTexts.INSTANCE, HubTexts.lang(HubWelcome.langOf(player)));
-		nametags().assign(player, teamKey(rank, tier), prefix, tierSuffix(tier),
-			TeamColors.nearest(rank.nameColor()));
+		String team = teamKey(rank, tier);
+		Component suffix = tierSuffix(tier);
+		if (exact) {
+			nametags().assign(player, team, prefix, suffix, TeamColors.nearest(rank.nameColor()));
+			nametags().conceal(team);
+			plates().attach(player, plateLine(player, rank, tier));
+		} else {
+			plates().detach(player);
+			nametags().assign(player, team, prefix, suffix, TeamColors.nearest(rank.nameColor()));
+			nametags().reveal(team);
+		}
+	}
+
+	/**
+	 * Per-tick guard: re-attaches after instance moves or respawns that drop
+	 * the passenger, syncs the sneak offset otherwise. Two map lookups and no
+	 * packet when steady.
+	 */
+	static void tick(Player player) {
+		if (!exact) return;
+		if (!plates().isAttached(player)) {
+			if (player.getInstance() == null) return;
+			apply(player);
+		} else {
+			plates().refresh(player);
+		}
 	}
 
 	/** Join: replay existing plates to the newcomer, then publish theirs. */
@@ -72,8 +143,9 @@ final class HubNametags {
 		apply(player);
 	}
 
-	/** Quit: drop the member so a reconnect never lingers in a stale team. */
+	/** Quit: drop the member and the passenger so nothing lingers. */
 	static void quit(Player player) {
 		nametags().remove(player);
+		plates().detach(player);
 	}
 }

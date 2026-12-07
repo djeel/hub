@@ -30,6 +30,8 @@ import net.minestom.server.event.GlobalEventHandler;
 import net.minestom.server.event.item.ItemDropEvent;
 import net.minestom.server.event.player.PlayerChatEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
+import net.minestom.server.event.player.PlayerRespawnEvent;
+import net.minestom.server.event.player.PlayerTickEvent;
 import net.minestom.server.event.player.PlayerUseItemEvent;
 import net.minestom.server.item.Material;
 import net.minestom.server.scoreboard.Sidebar;
@@ -193,6 +195,12 @@ public final class HubWelcome {
 			broadcastLang(viewerLang -> Messages.get(viewerLang, "hub.quit",
 				ChatFormat.displayName(leftRank, TierLadder.Tier.UNRANKED, HubTexts.INSTANCE,
 					HubTexts.lang(viewerLang), leftName)));
+		});
+		events.addListener(PlayerRespawnEvent.class, event -> {
+			applyRankVisuals(event.getPlayer());
+		});
+		events.addListener(PlayerTickEvent.class, event -> {
+			HubNametags.tick(event.getPlayer());
 		});
 		events.addListener(ItemDropEvent.class, event -> {
 			if (HubHotbar.isHotbarItem(event.getItemStack().material())) {

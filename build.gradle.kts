@@ -25,7 +25,7 @@ dependencies {
 	implementation("net.minestom:minestom:$minestom")
 	implementation("net.kyori:adventure-text-minimessage:5.2.0")
 	implementation("eu.gangui.common:presentation:0.3.0")
-	implementation("eu.gangui.common:teams:0.1.0")
+	implementation("eu.gangui.common:teams:0.2.0")
 	implementation("com.github.Chubbyduck1.Canvas:canvas-api:$canvas")
 	implementation("com.github.Chubbyduck1.Canvas:canvas-core:$canvas")
 	implementation("com.github.Chubbyduck1.Canvas:canvas-pack:$canvas")

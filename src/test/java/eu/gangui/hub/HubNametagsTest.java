@@ -15,6 +15,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.Player;
 import net.minestom.server.instance.Instance;
 import net.minestom.testing.Env;
@@ -28,8 +29,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Nametags ride scoreboard teams: assign on join, move on grade change, drop
- * on quit, prefix coherent with tab and chat. No entity metadata. The hub
+ * Nametags ride scoreboard teams, exact by default, legacy behind a toggle:
+ * assign on join, move on grade change, drop on quit, plate re-attached on
+ * tick, prefix coherent with tab and chat. No entity metadata. The hub
  * ships no skill backend, so the tier stays UNRANKED and the suffix empty.
  */
 @EnvTest
@@ -52,7 +54,14 @@ final class HubNametagsTest {
 		return store;
 	}
 
+	private static void bindExact() {
+		HubNametags.bind(new NametagTeams(MinecraftServer.getTeamManager()));
+		HubNametags.bindPlates(new eu.gangui.common.teams.ExactNametags());
+		HubNametags.setExact(true);
+	}
+
 	private static void clearPlayer(Player player, String... teams) throws Exception {
+		HubNametags.plates().detach(player);
 		var manager = MinecraftServer.getTeamManager();
 		for (String team : teams) {
 			var owned = manager.getTeam(team);
@@ -60,6 +69,8 @@ final class HubNametagsTest {
 			manager.deleteTeam(team);
 		}
 		HubNametags.bind(null);
+		HubNametags.bindPlates(null);
+		HubNametags.setExact(true);
 		Field ranks = HubWelcome.class.getDeclaredField("ranks");
 		ranks.setAccessible(true);
 		ranks.set(null, null);
@@ -84,7 +95,7 @@ final class HubNametagsTest {
 	void assignPutsPlayerInGradeTeam(Env env, @TempDir Path dir) throws Exception {
 		Instance lobby = env.createEmptyInstance();
 		RankStore store = stubRanks(dir);
-		HubNametags.bind(new NametagTeams(MinecraftServer.getTeamManager()));
+		bindExact();
 		Player player = env.createPlayer(lobby, new Pos(0.5, 65.0, 0.5));
 		String team = HubNametags.teamKey(Rank.MOD, TierLadder.Tier.UNRANKED);
 		try {
@@ -111,7 +122,7 @@ final class HubNametagsTest {
 	void rankChangeMovesTeamAndRefreshesStyle(Env env, @TempDir Path dir) throws Exception {
 		Instance lobby = env.createEmptyInstance();
 		RankStore store = stubRanks(dir);
-		HubNametags.bind(new NametagTeams(MinecraftServer.getTeamManager()));
+		bindExact();
 		Player player = env.createPlayer(lobby, new Pos(0.5, 65.0, 0.5));
 		String mod = HubNametags.teamKey(Rank.MOD, TierLadder.Tier.UNRANKED);
 		String admin = HubNametags.teamKey(Rank.ADMIN, TierLadder.Tier.UNRANKED);
@@ -136,7 +147,7 @@ final class HubNametagsTest {
 	void joinAssignsPlate(Env env, @TempDir Path dir) throws Exception {
 		Instance lobby = env.createEmptyInstance();
 		RankStore store = stubRanks(dir);
-		HubNametags.bind(new NametagTeams(MinecraftServer.getTeamManager()));
+		bindExact();
 		Player player = env.createPlayer(lobby, new Pos(0.5, 65.0, 0.5));
 		String team = HubNametags.teamKey(Rank.MOD, TierLadder.Tier.UNRANKED);
 		try {
@@ -154,7 +165,7 @@ final class HubNametagsTest {
 	void quitRemovesMember(Env env, @TempDir Path dir) throws Exception {
 		Instance lobby = env.createEmptyInstance();
 		RankStore store = stubRanks(dir);
-		HubNametags.bind(new NametagTeams(MinecraftServer.getTeamManager()));
+		bindExact();
 		Player player = env.createPlayer(lobby, new Pos(0.5, 65.0, 0.5));
 		String team = HubNametags.teamKey(Rank.MEMBER, TierLadder.Tier.UNRANKED);
 		try {
@@ -164,6 +175,115 @@ final class HubNametagsTest {
 			HubNametags.quit(player);
 			assertFalse(MinecraftServer.getTeamManager().getTeam(team).getMembers().contains(player.getUsername()));
 			assertNull(HubNametags.nametags().teamOf(player.getUsername()));
+		} finally {
+			clearPlayer(player, team);
+			player.remove();
+			env.destroyInstance(lobby);
+		}
+	}
+
+	@Test
+	void exactIsDefaultOn(Env env) {
+		Instance lobby = env.createEmptyInstance();
+		try {
+			assertTrue(HubNametags.isExact());
+		} finally {
+			env.destroyInstance(lobby);
+		}
+	}
+
+	@Test
+	void applyAttachesExactPlateAndConcealsTeam(Env env, @TempDir Path dir) throws Exception {
+		Instance lobby = env.createEmptyInstance();
+		RankStore store = stubRanks(dir);
+		bindExact();
+		Player player = env.createPlayer(lobby, new Pos(0.5, 65.0, 0.5));
+		String team = HubNametags.teamKey(Rank.MOD, TierLadder.Tier.UNRANKED);
+		try {
+			store.setRank(player.getUuid(), Rank.MOD);
+			HubNametags.apply(player);
+			assertEquals(net.minestom.server.network.packet.server.play.TeamsPacket.NameTagVisibility.NEVER,
+				MinecraftServer.getTeamManager().getTeam(team).getNameTagVisibility());
+			var plate = HubNametags.plates().plateOf(player);
+			assertTrue(plate != null && player.getPassengers().contains(plate));
+			assertEquals(EntityType.TEXT_DISPLAY, plate.getEntityType());
+			var text = new java.util.concurrent.atomic.AtomicReference<Component>();
+			plate.editEntityMeta(net.minestom.server.entity.metadata.display.TextDisplayMeta.class,
+				meta -> text.set(meta.getText()));
+			String plain = PlainTextComponentSerializer.plainText().serialize(text.get());
+			assertTrue(plain.contains("MOD"));
+			assertTrue(plain.contains(player.getUsername()));
+		} finally {
+			clearPlayer(player, team);
+			player.remove();
+			env.destroyInstance(lobby);
+		}
+	}
+
+	@Test
+	void fallbackOffRevealsLegacyAndSpawnsNothing(Env env, @TempDir Path dir) throws Exception {
+		Instance lobby = env.createEmptyInstance();
+		RankStore store = stubRanks(dir);
+		bindExact();
+		HubNametags.setExact(false);
+		Player player = env.createPlayer(lobby, new Pos(0.5, 65.0, 0.5));
+		String team = HubNametags.teamKey(Rank.MOD, TierLadder.Tier.UNRANKED);
+		try {
+			store.setRank(player.getUuid(), Rank.MOD);
+			HubNametags.apply(player);
+			assertEquals(net.minestom.server.network.packet.server.play.TeamsPacket.NameTagVisibility.ALWAYS,
+				MinecraftServer.getTeamManager().getTeam(team).getNameTagVisibility());
+			assertTrue(player.getPassengers().isEmpty());
+			assertTrue(MinecraftServer.getTeamManager().getTeam(team).getMembers().contains(player.getUsername()));
+		} finally {
+			clearPlayer(player, team);
+			player.remove();
+			env.destroyInstance(lobby);
+		}
+	}
+
+	@Test
+	void quitDetachesPlate(Env env, @TempDir Path dir) throws Exception {
+		Instance lobby = env.createEmptyInstance();
+		RankStore store = stubRanks(dir);
+		bindExact();
+		Player player = env.createPlayer(lobby, new Pos(0.5, 65.0, 0.5));
+		String team = HubNametags.teamKey(Rank.MOD, TierLadder.Tier.UNRANKED);
+		try {
+			store.setRank(player.getUuid(), Rank.MOD);
+			HubNametags.apply(player);
+			assertTrue(HubNametags.plates().isAttached(player));
+			HubNametags.quit(player);
+			assertTrue(player.getPassengers().isEmpty());
+			assertFalse(MinecraftServer.getTeamManager().getTeam(team).getMembers().contains(player.getUsername()));
+		} finally {
+			clearPlayer(player, team);
+			player.remove();
+			env.destroyInstance(lobby);
+		}
+	}
+
+	@Test
+	void tickReattachesAfterInstanceMoveAndLowersOnSneak(Env env, @TempDir Path dir) throws Exception {
+		Instance lobby = env.createEmptyInstance();
+		RankStore store = stubRanks(dir);
+		bindExact();
+		Player player = env.createPlayer(lobby, new Pos(0.5, 65.0, 0.5));
+		String team = HubNametags.teamKey(Rank.MOD, TierLadder.Tier.UNRANKED);
+		try {
+			store.setRank(player.getUuid(), Rank.MOD);
+			HubNametags.apply(player);
+			HubNametags.plates().detach(player);
+			assertFalse(HubNametags.plates().isAttached(player));
+			HubNametags.tick(player);
+			assertTrue(HubNametags.plates().isAttached(player));
+			player.getEntityMeta().setSneaking(true);
+			HubNametags.tick(player);
+			var y = new java.util.concurrent.atomic.AtomicReference<Double>();
+			HubNametags.plates().plateOf(player).editEntityMeta(
+				net.minestom.server.entity.metadata.display.TextDisplayMeta.class,
+				meta -> y.set(meta.getTranslation().y()));
+			assertEquals(eu.gangui.common.teams.ExactNametags.SNEAK_Y, y.get());
 		} finally {
 			clearPlayer(player, team);
 			player.remove();
