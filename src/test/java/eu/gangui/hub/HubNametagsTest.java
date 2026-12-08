@@ -18,6 +18,13 @@ import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.Player;
 import net.minestom.server.instance.Instance;
+import net.minestom.server.network.packet.server.ServerPacket;
+import net.minestom.server.network.packet.server.play.EntityMetaDataPacket;
+import net.minestom.server.network.packet.server.play.EntityPositionAndRotationPacket;
+import net.minestom.server.network.packet.server.play.EntityPositionPacket;
+import net.minestom.server.network.packet.server.play.EntityPositionSyncPacket;
+import net.minestom.server.network.packet.server.play.EntityTeleportPacket;
+import net.minestom.server.network.packet.server.play.SetPassengersPacket;
 import net.minestom.testing.Env;
 import net.minestom.testing.EnvTest;
 import org.junit.jupiter.api.Test;
@@ -29,9 +36,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Nametags use scoreboard teams and free-floating exact displays by default,
+ * Nametags use scoreboard teams and mounted exact displays by default,
  * with legacy behind a toggle: assign on join, move on grade change, drop on
- * quit, refresh position on tick, prefix coherent with tab and chat. The hub
+ * quit, recover mounts on tick without plate teleports. The hub
  * ships no skill backend, so the tier stays UNRANKED and the suffix empty.
  */
 @EnvTest
@@ -198,7 +205,7 @@ final class HubNametagsTest {
 	}
 
 	@Test
-	void applyPlacesFreeFloatingExactPlateAndConcealsTeam(Env env, @TempDir Path dir) throws Exception {
+	void applyMountsExactPlateAndConcealsTeam(Env env, @TempDir Path dir) throws Exception {
 		Instance lobby = env.createEmptyInstance();
 		RankStore store = stubRanks(dir);
 		bindExact();
@@ -211,22 +218,69 @@ final class HubNametagsTest {
 				MinecraftServer.getTeamManager().getTeam(team).getNameTagVisibility());
 			var plate = HubNametags.plates().plateOf(player);
 			assertTrue(plate != null);
-			assertTrue(player.getPassengers().isEmpty());
+			assertTrue(player.getPassengers().contains(plate));
+			assertEquals(player, plate.getVehicle());
+			assertTrue(HubNametags.plates().isAttached(player));
 			assertEquals(lobby, plate.getInstance());
 			assertEquals(0.5, plate.getPosition().x());
-			assertEquals(65.0 + eu.gangui.common.teams.ExactNametags.STAND_Y, plate.getPosition().y());
+			assertEquals(65.0 + 1.8, plate.getPosition().y());
 			assertEquals(0.5, plate.getPosition().z());
 			assertEquals(EntityType.TEXT_DISPLAY, plate.getEntityType());
 			var text = new java.util.concurrent.atomic.AtomicReference<Component>();
 			plate.editEntityMeta(net.minestom.server.entity.metadata.display.TextDisplayMeta.class,
 				meta -> {
 					text.set(meta.getText());
-					assertEquals(net.minestom.server.coordinate.Vec.ZERO, meta.getTranslation());
+					assertEquals(new net.minestom.server.coordinate.Vec(0, 0.15, 0), meta.getTranslation());
 				});
 			assertEquals(HubNametags.plateLine(player, Rank.MOD, TierLadder.Tier.UNRANKED), text.get());
 			String plain = PlainTextComponentSerializer.plainText().serialize(text.get());
 			assertTrue(plain.contains("MOD"));
 			assertTrue(plain.contains(player.getUsername()));
+		} finally {
+			clearPlayer(player, team);
+			player.remove();
+			env.destroyInstance(lobby);
+		}
+	}
+
+	@Test
+	void tickUsesMountPacketWithoutPlateMovementPackets(Env env, @TempDir Path dir) throws Exception {
+		Instance lobby = env.createEmptyInstance();
+		RankStore store = stubRanks(dir);
+		bindExact();
+		var connection = env.createConnection();
+		Player player = connection.connect(lobby, new Pos(0.5, 65.0, 0.5));
+		String team = HubNametags.teamKey(Rank.MOD, TierLadder.Tier.UNRANKED);
+		var packets = connection.trackIncoming(ServerPacket.class);
+		try {
+			store.setRank(player.getUuid(), Rank.MOD);
+			HubNametags.apply(player);
+			var plate = HubNametags.plates().plateOf(player);
+			assertTrue(plate != null);
+			assertTrue(packets.collect().stream().anyMatch(packet ->
+				packet instanceof SetPassengersPacket mount
+					&& mount.vehicleEntityId() == player.getEntityId()
+					&& mount.passengersId().contains(plate.getEntityId())));
+			var movement = connection.trackIncoming(ServerPacket.class);
+			player.teleport(new Pos(4.5, 66.0, -3.5)).join();
+			for (int tick = 0; tick < 3; tick++) {
+				HubNametags.tick(player);
+				env.tick();
+			}
+			assertTrue(movement.collect().stream().noneMatch(packet ->
+				(packet instanceof EntityTeleportPacket teleport
+					&& teleport.entityId() == plate.getEntityId())
+				|| (packet instanceof EntityPositionSyncPacket sync
+					&& sync.entityId() == plate.getEntityId())
+				|| (packet instanceof EntityPositionPacket pos
+					&& pos.entityId() == plate.getEntityId())
+				|| (packet instanceof EntityPositionAndRotationPacket rot
+					&& rot.entityId() == plate.getEntityId())
+				|| (packet instanceof EntityMetaDataPacket meta
+					&& meta.entityId() == plate.getEntityId())
+				|| (packet instanceof SetPassengersPacket mount
+					&& mount.vehicleEntityId() == player.getEntityId())));
+			assertEquals(player, plate.getVehicle());
 		} finally {
 			clearPlayer(player, team);
 			player.remove();
@@ -271,7 +325,8 @@ final class HubNametagsTest {
 			var plate = HubNametags.plates().plateOf(player);
 			assertTrue(HubNametags.plates().isAttached(player));
 			HubNametags.quit(player);
-			assertTrue(player.getPassengers().isEmpty());
+			assertFalse(player.getPassengers().contains(plate));
+			assertNull(plate.getVehicle());
 			assertTrue(plate.isRemoved());
 			assertNull(HubNametags.plates().plateOf(player));
 			assertEquals(0, HubNametags.plates().size());
@@ -284,7 +339,7 @@ final class HubNametagsTest {
 	}
 
 	@Test
-	void tickRestoresDetachedPlateAndTracksMovementAndSneak(Env env, @TempDir Path dir) throws Exception {
+	void tickRestoresDetachedPlateAndKeepsMountThroughMovementAndSneak(Env env, @TempDir Path dir) throws Exception {
 		Instance lobby = env.createEmptyInstance();
 		RankStore store = stubRanks(dir);
 		bindExact();
@@ -305,14 +360,15 @@ final class HubNametagsTest {
 			HubNametags.tick(player);
 			assertEquals(plate, HubNametags.plates().plateOf(player));
 			assertEquals(7.5, plate.getPosition().x());
-			assertEquals(68.0 + eu.gangui.common.teams.ExactNametags.STAND_Y, plate.getPosition().y());
+			assertEquals(68.0 + 1.8, plate.getPosition().y());
 			assertEquals(-3.5, plate.getPosition().z());
 			player.getEntityMeta().setSneaking(true);
 			HubNametags.tick(player);
-			assertEquals(68.0 + eu.gangui.common.teams.ExactNametags.SNEAK_Y, plate.getPosition().y());
+			assertEquals(68.0 + 1.8, plate.getPosition().y());
 			plate.editEntityMeta(net.minestom.server.entity.metadata.display.TextDisplayMeta.class,
-				meta -> assertEquals(net.minestom.server.coordinate.Vec.ZERO, meta.getTranslation()));
-			assertTrue(player.getPassengers().isEmpty());
+				meta -> assertEquals(new net.minestom.server.coordinate.Vec(0, 0.15, 0), meta.getTranslation()));
+			assertTrue(player.getPassengers().contains(plate));
+			assertEquals(player, plate.getVehicle());
 		} finally {
 			clearPlayer(player, team);
 			player.remove();

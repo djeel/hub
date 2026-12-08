@@ -133,7 +133,7 @@ public final class HubWelcome {
 	/**
 	 * Rank visuals: tab-list name wears grade plus tier; the scoreboard team
 	 * holds the same entry for vanilla fallback while exact mode conceals its
-	 * nametag and follows the player with a free-floating display ({@link HubNametags}).
+	 * nametag and mounts a text display to the player ({@link HubNametags}).
 	 *
 	 * <p>Why teams and not player entity metadata: {@code PLAYER} entities ignore
 	 * {@code DATA_CUSTOM_NAME} client-side, so the old {@code setNametag}

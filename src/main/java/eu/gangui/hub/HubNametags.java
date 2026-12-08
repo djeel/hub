@@ -18,11 +18,11 @@ import net.minestom.server.entity.Player;
  * <p>Scoreboard teams only speak the sixteen legacy colors, so a team entry
  * can never wear MOD orange ({@code #FFA26E}) on the pseudo itself. Exact
  * mode keeps the team (tab list, chat completion) but hides its vanilla
- * plate ({@code nametagVisibility NEVER}) and places one free-floating
- * {@code TEXT_DISPLAY} per player carrying the full
- * {@code prefix + pseudo + suffix} line in exact colors. A per-tick refresh
- * follows the player's absolute position (standing {@code y + 2.0}, sneaking
- * {@code y + 1.7}) with zero display translation; quit/disconnect removes it.
+ * plate ({@code nametagVisibility NEVER}) and mounts one packet-backed
+ * {@code TEXT_DISPLAY} passenger per player carrying the full
+ * {@code prefix + pseudo + suffix} line in exact colors. The client follows
+ * the mount, with a small upward display translation; per-tick refresh only
+ * recovers lifecycle changes, not ordinary movement. Quit/disconnect removes it.
  * With the toggle off the team plate renders again in nearest-legacy colors
  * and no display spawns.
  *
@@ -68,7 +68,7 @@ final class HubNametags {
 		NAMETAGS = teams;
 	}
 
-	/** Test seam for the free-floating plates, unbind with {@code bindPlates(null)}. */
+	/** Test seam for the mounted plates, unbind with {@code bindPlates(null)}. */
 	static void bindPlates(ExactNametags plates) {
 		PLATES = plates;
 	}
@@ -125,8 +125,8 @@ final class HubNametags {
 
 	/**
 	 * Per-tick guard: re-creates a missing plate after respawn or removal;
-	 * otherwise refreshes its absolute position, instance and sneak offset.
-	 * Unchanged plates send no position or metadata updates.
+	 * otherwise recovers instance/mount changes without teleporting the plate
+	 * on ordinary movement or changing its translation for sneak.
 	 */
 	static void tick(Player player) {
 		if (!exact) return;
