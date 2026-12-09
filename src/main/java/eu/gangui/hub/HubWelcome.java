@@ -1,6 +1,7 @@
 package eu.gangui.hub;
 
 import eu.gangui.common.presentation.BoardModel;
+import eu.gangui.common.chat.NetworkChatEnvelope;
 import eu.gangui.common.presentation.GradeLine;
 import eu.gangui.common.presentation.Theme;
 import eu.gangui.common.rank.ChatFormat;
@@ -14,7 +15,6 @@ import eu.gangui.hub.settings.SettingsMenu;
 import eu.gangui.hub.settings.SettingsStore;
 import eu.gangui.hub.text.HubTexts;
 import eu.gangui.hub.text.Messages;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -179,8 +179,11 @@ public final class HubWelcome {
 				return;
 			}
 			event.setCancelled(true);
+			String raw = event.getRawMessage();
+			Component line = ChatFormat.line(rankOf(player), tierOf(player),
+				HubTexts.INSTANCE, HubTexts.lang(langOf(player)), player.getUsername(), raw);
 			player.sendPluginMessage("gangui:chat",
-				event.getRawMessage().getBytes(StandardCharsets.UTF_8));
+				NetworkChatEnvelope.encode(raw, line));
 		});
 		events.addListener(PlayerDisconnectEvent.class, event -> {
 			Player left = event.getPlayer();
