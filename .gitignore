@@ -2,3 +2,6 @@
 build/
 worlds/
 .worktrees/
+
+# Local worktrees and agent reports
+.worker-report.md
