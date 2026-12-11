@@ -11,18 +11,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
-/** Owner rule, first-join claim, legacy VIP/PLAYER migration, persistence. */
+/** Owner rule, safe no-owner default, legacy VIP/PLAYER migration, persistence. */
 final class RankStoreTest {
 
 	@Test
-	void firstJoinClaimsAdminWhenEmptyWithoutOwner(@TempDir Path tmp) {
-		RankStore store = new RankStore(tmp.resolve("ranks.json"), "");
+	void firstJoinDoesNotClaimAdminWithoutOwner(@TempDir Path tmp) {
+		Path file = tmp.resolve("ranks.json");
+		RankStore store = new RankStore(file, "");
 		UUID uuid = UUID.randomUUID();
-		assertEquals(Rank.ADMIN, store.rankOf(uuid, "Alex"));
-		// Claimed: second lookup still ADMIN, newcomer falls to MEMBER.
-		assertEquals(Rank.ADMIN, store.rankOf(uuid, "Alex"));
+		assertEquals(Rank.MEMBER, store.rankOf(uuid, "Alex"));
+		assertEquals(Rank.MEMBER, store.rankOf(uuid, "Alex"));
 		assertEquals(Rank.MEMBER, store.rankOf(UUID.randomUUID(), "Sam"));
+		assertFalse(Files.exists(file), "first join must not create an ADMIN rank");
 	}
 
 	@Test
