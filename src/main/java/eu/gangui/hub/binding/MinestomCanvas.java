@@ -54,7 +54,7 @@ public final class MinestomCanvas {
 
     private static final Logger LOG = Logger.getLogger("hub");
     private static final String PACK_URL =
-        "https://github.com/hodr-bot/hub/releases/download/network-1/canvas-pack.zip";
+        "https://github.com/djeel/hub/releases/download/network-1/canvas-pack.zip";
     private static final UUID PACK_ID = UUID.nameUUIDFromBytes(
         "gangui-canvas".getBytes(StandardCharsets.UTF_8));
     private static final Set<UUID> PACK_LOADED = ConcurrentHashMap.newKeySet();
